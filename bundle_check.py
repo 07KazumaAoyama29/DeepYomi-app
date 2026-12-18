@@ -1,0 +1,39 @@
+"""Small offline smoke check for both source and packaged launches."""
+import json
+from pathlib import Path
+import tempfile
+
+
+def check():
+    import jwt
+    import keyring
+    from cryptography.fernet import Fernet
+    from claude_ai import ClaudeAI
+    from responses_ai import ResponsesAI
+    from oauth_login import OAuthLogin
+    from storage import Store
+    from vendor_http import structured
+    from reading import schema, TEXT
+    from codex_bridge import POLICY
+
+    root = Path(__file__).resolve().parent
+    for file in (POLICY, root / "skills/別の視点/SKILL.md",
+                 *(root / "static" / name for name in (
+                     "index.html", "style.css", "app.js", "providers.js", "katex.js", "marked.js",
+                     "notes.js", "preview.js", "preview.css", "reflection.js", "render.js", "render.css"))):
+        if not file.is_file() or not file.stat().st_size:
+            raise RuntimeError(f"Missing resource: {file.name}")
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        store = Store(folder / "location.json")
+        store.configure(str(folder))
+        record = store.save_book({"title":"動作確認", "memo":"読書メモ"})
+        restored = Store(folder / "location.json").get(record["id"])
+        if restored["memo"] != "読書メモ":
+            raise RuntimeError("Reading data did not round-trip")
+        OAuthLogin(folder)
+        for factory in (ClaudeAI, lambda token: ResponsesAI("api", token)):
+            factory(lambda: "")
+        structured(json.dumps({"title":restored["title"]}), schema(title=TEXT))
+        Fernet.generate_key()
+    print("DeepYomi offline self-test OK")

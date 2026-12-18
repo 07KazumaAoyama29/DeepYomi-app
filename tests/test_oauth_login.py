@@ -35,7 +35,7 @@ class LoginTests(unittest.TestCase):
         self.cipher = Fernet(Fernet.generate_key())
         self.vault = self.enterContext(patch.object(auth, "_cipher", return_value=self.cipher))
         self.request = self.enterContext(patch.object(auth, "_request", side_effect=self.respond))
-        self.browser = self.enterContext(patch.object(auth.webbrowser, "open", side_effect=self.browser_reply))
+        self.browser = self.enterContext(patch.object(auth, "open_url", side_effect=self.browser_reply))
         self.login = auth.OAuthLogin(self.home)
         self.params = {}
         self.grants = []

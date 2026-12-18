@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import unicodedata
 import unittest
 from unittest.mock import patch
 
@@ -13,7 +14,7 @@ from PIL import Image
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
-from storage import Store
+from storage import Store, _child
 
 
 def file(name, data):
@@ -58,7 +59,8 @@ class StorageTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        # macOS may expose /var as a symlink to /private/var.
+        self.root = Path(temp.name).resolve()
         self.config = self.root / "prefs" / "config.json"
         self.library = self.root / "DeepYomiData" / "library"
         self.store = Store(self.config)
@@ -90,10 +92,49 @@ class StorageTests(unittest.TestCase):
             self.assertNotRegex(name, r'[<>:"/\\|?*\0-\x1f]|[ .]$')
             self.assertFalse(Path(name).is_reserved(), name)
             self.assertLessEqual(len(name.encode("utf-16-le")), 160)
+            self.assertLessEqual(len(name.encode("utf-8")), 255)
             self.assertFalse(b["legacyFolder"])
             self.assertEqual((self.library / name).resolve().parent, self.library.resolve())
             self.assertTrue((self.library / name / "output.md").is_file())
             self.assertEqual(self.store.get(b["id"])["title"], title)
+
+    def test_unicode_and_case_collisions(self):
+        occupied = self.library / unicodedata.normalize("NFD", "ガラスBook")
+        occupied.write_bytes(b"preserve")
+        book = self.create(title="ガラスbook")
+        self.assertEqual(unicodedata.normalize("NFC", book["folderName"]),
+                         f"ガラスbook [{book['id'][:8]}]")
+        self.assertEqual(occupied.read_bytes(), b"preserve")
+        original = self.create(title="ガラスMemo")
+        self.store.save_output(original["id"], "原稿", original["revision"])
+        changed = self.create(id=original["id"], title=unicodedata.normalize("NFD", "ガラスmemo"))
+        self.assertEqual(unicodedata.normalize("NFC", changed["folderName"]), "ガラスmemo")
+        self.assertEqual(Store(self.config).get(original["id"])["output"], "原稿")
+
+    def test_app_directory_is_excluded(self):
+        app = self.root / "DeepYomi"
+        internal = app / "_internal"
+        internal.mkdir(parents=True)
+        with patch("storage._APP", app):
+            for path in (app, internal):
+                with self.assertRaises(ValueError):
+                    self.store.configure(str(path))
+
+    @unittest.skipUnless(os.name == "posix", "POSIX links and FIFOs")
+    def test_real_posix_links_and_fifo(self):
+        other = self.root / "other"
+        other.mkdir()
+        (other / "DeepYomiData").symlink_to(self.library.parent, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            self.store.configure(str(other))
+        book = self.create()
+        folder = self.library / book["folderName"]
+        (self.root / "linked").hardlink_to(folder / "output.md")
+        with self.assertRaises(ValueError):
+            self.store.get(book["id"])
+        os.mkfifo(folder / "reflection.json")
+        with self.assertRaises(ValueError):
+            _child(folder, "reflection.json")
 
     def test_legacy_title_edit_preserves_everything(self):
         bid = self.legacy(cover=picture("WEBP"), files=[picture("PNG")])

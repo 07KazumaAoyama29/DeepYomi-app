@@ -1,4 +1,4 @@
-"""Run with existing ChatGPT login and ordinary Windows permissions. Only synthetic prompts."""
+"""Run with an existing ChatGPT login and ordinary permissions. Only synthetic prompts."""
 from pathlib import Path
 import io
 import json
@@ -131,9 +131,10 @@ def probe(base, basic=False):
 def verify(basic=False):
     with tempfile.TemporaryDirectory(prefix="DeepYomiCheck-") as tmp:
         models = probe(Path(tmp), basic)
+    checked = dict(fingerprint=fingerprint(), models=models, basic=basic)
     STAMP.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=STAMP.parent,delete=False) as f:
-        f.write(json.dumps(dict(fingerprint=fingerprint(), models=models, basic=basic)).encode())
+        f.write(json.dumps(checked).encode())
     Path(f.name).replace(STAMP)
 
 

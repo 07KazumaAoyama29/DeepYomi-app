@@ -27,7 +27,7 @@
 <main>
   <section id="info" class="panel" hidden>
     <h1>AIとデータの扱い</h1>
-    <p>読書データはこの端末に保存します。AI機能を使うと、Codex CLI・ChatGPT・OpenAI API は OpenAI、Gemini API は Google、Claude API は Anthropic に必要な情報を送ります。接続方法やアカウントを切り替えた後は、以前の対話も新しい接続先に送ることがあります。</p>
+    <p>読書データはこの端末に保存します。AI機能を使うと、Codex CLI・ChatGPT・OpenAI API は OpenAI、Claude API は Anthropic に必要な情報を送ります。接続方法やアカウントを切り替えた後は、以前の対話も新しい接続先に送ることがあります。</p>
     <h2>接続状況</h2>
     <p id="aiInfo" class="notice"></p>
     <h2>AIに送る内容</h2>
@@ -50,8 +50,8 @@
           <option value="codex">Codex CLI</option>
           <option value="chatgpt">ChatGPT</option>
           <option value="api">OpenAI API</option>
-          <option value="gemini">Gemini API</option>
           <option value="claude">Claude API</option>
+          <option value="unavailable" hidden disabled>接続先を選択</option>
         </select>
       </div>
       <p>切り替えた後のAI利用時に、以前の対話も新しい接続先に送ることがあります。</p>
@@ -69,7 +69,6 @@
       </div>
       <div id="apiPanel" hidden>
         <p><span id="apiBilling"></span>手動追加時の採点や関連議題の自動判定にも利用料がかかる場合があります。接続先を切り替えても、各キーは解除するかサーバーを終了するまで保持します。</p>
-        <p id="geminiNote" hidden>Googleの<a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer">追加規約</a>により、18歳以上の方の業務・事業目的に限られます。無料枠には個人情報・機密情報を送らないでください。DeepYomiのGemini連携はWeb検索に未対応です。</p>
         <p id="claudeNote" hidden>Web検索は対話の「調査・検証」と、振り返りのWeb確認を選んだ場合にのみ有効です。検索には追加料金がかかる場合があります。</p>
         <div id="apiCredentials" class="row">
           <label class="grow"><span id="apiKeyLabel"></span><input id="apiKey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
@@ -103,7 +102,7 @@
       <h2>データの保存先</h2>
       <p>指定したフォルダの直下にある DeepYomiData を使います。既存のデータがあれば読み込みます。</p>
       <p id="setupError" class="error"></p>
-      <label>既存フォルダの絶対パス<input id="path" type="text" required autocomplete="off" placeholder="C:\Users\…\Documents"></label>
+      <label>既存フォルダの絶対パス<input id="path" type="text" required autocomplete="off" placeholder="例　C:\Users\…\Documents、/Users/…/Documents、/home/…/Documents"></label>
       <button class="primary" type="submit">このフォルダを使う</button>
       <div id="legacyFolders" hidden>
         <p>以前のID形式の資料フォルダがあります。現在の保存先でタイトルに変更できます。別のアプリで開いているファイルは閉じてください。</p>
@@ -205,7 +204,7 @@
         <div class="row" id="composer">
           <label class="button" title="この議題にファイルを添付">＋<input type="file" id="attach" class="sr" multiple accept=".pdf,.txt,.md,image/png,image/jpeg,image/webp" aria-label="この議題にファイルを添付"></label>
           <textarea id="msg" rows="2" placeholder="考えや疑問を書く" aria-label="発言"></textarea>
-          <button class="primary" id="send" title="Ctrl + Enter">送信</button><button id="stop" hidden>停止</button>
+          <button class="primary" id="send" title="Ctrl + Enter / ⌘ + Enter">送信</button><button id="stop" hidden>停止</button>
         </div>
         <small id="planUsage" hidden>ChatGPTプランを使用中 · <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">利用状況を管理</a></small>
         <small id="apiUsage" hidden></small>
@@ -242,7 +241,7 @@
             <div class="row"><output for="noteSize" id="notePixels"></output><button id="noteReset" class="end compact">標準に戻す</button></div>
           </div>
           <button id="togglePreview" aria-controls="notePreview" aria-pressed="false">プレビュー</button>
-          <button class="end compact" id="restore">過去版</button><button class="primary compact" id="save" title="Ctrl + S">保存</button>
+          <button class="end compact" id="restore">過去版</button><button class="primary compact" id="save" title="Ctrl + S / ⌘ + S">保存</button>
         </div>
         <div id="findBar" class="row" role="search" hidden>
           <input id="findText" type="search" aria-label="表示中のメモを検索" placeholder="検索語を入力">

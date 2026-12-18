@@ -222,6 +222,9 @@ writing.oninput()
 listeners.keydown({ctrlKey:true,key:'s',preventDefault(){}})
 await tick()
 assert.equal(b.output,'更新後')
+let cmdSaved = false
+listeners.keydown({metaKey:true,key:'s',preventDefault(){cmdSaved=true}})
+assert(cmdSaved)
 jump.onchange({target:{value:'A'}})
 assert.equal(msg.value,'下書きA')
 writing.value='未保存'
@@ -471,10 +474,9 @@ assert(elements.apiCredentials.hidden && !elements.apiUsage.hidden)
 assert.equal(elements.reviewModel.children[0].text,'Test Model')
 await disconnect.onclick()
 assert.equal(elements.apiUsage.hidden,true)
-for (const [mode,label,vendor,badKey] of [
-  ['gemini','Gemini API','Google','sk-ant-dummy'],
-  ['claude','Claude API','Anthropic','AIza-dummy']
-]) {
+assert(!html.includes('value="gemini"'))
+{
+  const mode='claude', label='Claude API', vendor='Anthropic'
   assert(html.includes('value="'+mode+'">'+label+'</option>'))
   const previous = provider.value
   apiKey.value='unfinished-dummy'
@@ -484,10 +486,9 @@ for (const [mode,label,vendor,badKey] of [
   assert.deepEqual(changes.at(-1),{provider:mode,action:'select',expectedProvider:previous})
   assert.equal(elements.apiKeyLabel.textContent,label+'キー')
   assert(elements.apiBilling.textContent.includes(vendor))
-  assert.equal(elements.geminiNote.hidden,mode!=='gemini')
-  assert.equal(elements.claudeNote.hidden,mode!=='claude')
+  assert.equal(elements.claudeNote.hidden,false)
   assert(!elements.apiPanel.hidden && !elements.apiCredentials.hidden && elements.chatgptPanel.hidden)
-  for (const wrong of [badKey,'sk-proj-dummy']) {
+  for (const wrong of ['AIza-dummy','sk-proj-dummy']) {
     apiKey.value=wrong
     await connectApi.onclick()
     assert.equal(apiKey.value,'')
@@ -504,16 +505,14 @@ for (const [mode,label,vendor,badKey] of [
   await elements.refreshModels.onclick()
   assert.deepEqual(changes.at(-1),{provider:mode,action:'refresh',expectedProvider:mode})
   elements.reflect.onclick()
-  assert.equal(elements.checkPapers.disabled,mode==='gemini')
-  if (mode==='claude') {
-    elements.checkPapers.checked=true
-    elements.reflectionGear.onclick()
-    elements.reflectionModel.value='offline'
-    elements.reflectionModel.onchange()
-    await elements.saveReflectionSettings.onclick()
-    assert.equal(elements.checkPapers.disabled,true)
-    assert.equal(elements.checkPapers.checked,false)
-  }
+  assert.equal(elements.checkPapers.disabled,false)
+  elements.checkPapers.checked=true
+  elements.reflectionGear.onclick()
+  elements.reflectionModel.value='offline'
+  elements.reflectionModel.onchange()
+  await elements.saveReflectionSettings.onclick()
+  assert.equal(elements.checkPapers.disabled,true)
+  assert.equal(elements.checkPapers.checked,false)
   assert.match(elements.reflectionHint.textContent,/Web確認は使えません/)
   elements.closeReflection.onclick()
   await disconnect.onclick()

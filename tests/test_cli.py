@@ -1,4 +1,7 @@
+import io
 import os
+import subprocess
+import sys
 import threading
 import unittest
 from pathlib import Path
@@ -6,6 +9,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch, MagicMock
 
 import codex_bridge as bridge
+import chat_skills
 
 
 class ProtocolTests(unittest.TestCase):
@@ -17,6 +21,76 @@ class ProtocolTests(unittest.TestCase):
         stamp.start()
         self.addCleanup(stamp.stop)
         self.ai = bridge.Codex()
+
+    def test_cli_override_requires_an_absolute_executable(self):
+        self.addCleanup(bridge.executable.cache_clear)
+        bridge.executable.cache_clear()
+        binary = self.tmp / "Codex 実行用.exe"
+        binary.write_bytes(b"test fixture")
+        binary.chmod(0o700)
+        with patch.dict(os.environ, DEEPYOMI_CODEX=binary.name):
+            with self.assertRaisesRegex(ValueError, "DEEPYOMI_CODEX"):
+                bridge.executable()
+        with patch.dict(os.environ, DEEPYOMI_CODEX=str(binary)):
+            self.assertEqual(bridge.executable(), str(binary))
+            if os.name == "posix":
+                self.assertEqual(bridge.clean_env()["PATH"].split(os.pathsep)[0], str(binary.parent))
+
+    @unittest.skipUnless(os.name == "posix", "macOS/Linux launcher paths")
+    def test_gui_path_finds_user_cli_and_node(self):
+        self.addCleanup(bridge.executable.cache_clear)
+        bridge.executable.cache_clear()
+        path = self.tmp / ".local/bin/codex"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"mock")
+        path.chmod(0o700)
+        with patch.dict(os.environ, PATH=".:relative", HOME=str(self.tmp), DEEPYOMI_CODEX=""):
+            self.assertEqual(bridge.executable(), str(path))
+            dirs = bridge.clean_env()["PATH"].split(os.pathsep)
+            self.assertIn("/opt/homebrew/bin", dirs)
+            self.assertTrue(all(Path(item).is_absolute() for item in dirs))
+
+    def test_frozen_environment_and_fingerprint(self):
+        binary = self.tmp / "DeepYomi"
+        binary.write_bytes(b"bundled code")
+        with (patch.object(sys, "frozen", True, create=True),
+              patch.object(sys, "executable", str(binary)),
+              patch.object(sys, "platform", "linux"),
+              patch.dict(os.environ, LD_LIBRARY_PATH="/bundle", LD_LIBRARY_PATH_ORIG="/system",
+                         ANTHROPIC_API_KEY="dummy"),
+              patch.object(bridge, "check_login", return_value="test"),
+              patch.object(bridge, "command", return_value=["codex"]),
+              patch.object(bridge, "instructions", return_value="policy")):
+            env = bridge.clean_env()
+            self.assertNotIn("ANTHROPIC_API_KEY", env)
+            self.assertEqual(env["LD_LIBRARY_PATH"], "/system")
+            del os.environ["LD_LIBRARY_PATH_ORIG"]
+            self.assertNotIn("LD_LIBRARY_PATH",bridge.clean_env())
+            self.assertEqual(os.environ["LD_LIBRARY_PATH"], "/bundle")
+            self.assertIn("DeepYomi",chat_skills.roots())
+            self.assertNotIn("Workspace",chat_skills.roots())
+            before = bridge.fingerprint()
+            binary.write_bytes(b"new code")
+            self.assertNotEqual(before, bridge.fingerprint())
+
+    def test_app_server_closes_its_own_process(self):
+        with (patch.object(bridge, "command", return_value=["mock"]),
+              patch.object(subprocess, "Popen") as spawn,
+              patch.object(os, "killpg", create=True) as kill_group):
+            proc = spawn.return_value
+            proc.stdout = io.BytesIO()
+            proc.pid = 123
+            proc.wait.side_effect = [subprocess.TimeoutExpired("mock", 2), 0]
+            client = bridge.Client(str(self.tmp), threading.Event())
+            client.close()
+            self.assertEqual(spawn.call_args.kwargs["start_new_session"], os.name == "posix")
+            self.assertTrue(proc.stdout.closed)
+            if os.name == "posix":
+                kill_group.assert_called_once_with(proc.pid, bridge.signal.SIGKILL)
+                proc.kill.assert_not_called()
+            else:
+                kill_group.assert_not_called()
+                proc.kill.assert_called_once()
 
     def test_local_instructions(self):
         with patch.dict(os.environ, {"CODEX_HOME":str(self.tmp)}):

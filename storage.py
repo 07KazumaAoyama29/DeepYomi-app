@@ -12,6 +12,8 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 import re
+import stat
+import sys
 import tempfile
 import unicodedata
 import uuid
@@ -20,7 +22,7 @@ from PIL import Image
 from pypdf import PdfReader
 
 
-_APP = Path(__file__).resolve().parent
+_APP = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
 _SCHEMA = "ReadingLab/1"
 _ID = r"[0-9a-f]{32}"
 _IMAGE = r"\.(?:png|jpg|webp)"
@@ -30,14 +32,30 @@ _RESERVED = re.compile(r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²
 _REPLACE = str.maketrans('<>:"/\\|?*', '＜＞：＂／＼｜？＊')
 
 
+def _name_key(name):
+    # Disambiguate even on case-sensitive disks, for libraries copied between OSes.
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def _same_folder(source, target):
+    # A case-only or NFC/NFD change can refer to one directory on macOS.
+    return (source is not None and source.parent == target.parent
+            and _name_key(source.name) == _name_key(target.name)
+            and not target.is_symlink() and not target.is_junction()
+            and source.samefile(target))
+
+
 def _title_path(library, title, book_id, current=None, taken=None):
-    """表示タイトルと内部IDを変えず、Windowsの単一パス要素にする。"""
+    """表示タイトルと内部IDを変えず、各OSで扱える単一パス要素にする。"""
     plain = unicodedata.normalize("NFC", title).translate(_REPLACE)
     plain = re.sub(r"[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]", "_", plain).strip(" .") or "無題"
-    # バックアップの相対パス等に66単位を確保。深い場所でも旧ID名と同じ32単位は使える。
-    limit = max(32, min(80, 259 - len(str(library).encode("utf-16-le")) // 2 - 66))
+    # 80 UTF-16 units also fit within a 255-byte UTF-8 path component.
+    limit = 80
+    if os.name == "nt":
+        # バックアップの相対パス等に66単位を確保。深い場所でも旧ID名と同じ32単位は使える。
+        limit = max(32, min(limit, 259 - len(str(library).encode("utf-16-le")) // 2 - 66))
     if taken is None:
-        taken = {p.name.casefold() for p in library.iterdir() if current is None or p.name != current.name}
+        taken = {_name_key(p.name) for p in library.iterdir() if current is None or p.name != current.name}
     for index in range(len(taken) + 2):
         extra = "" if index < 2 else f"-{index}"
         suffix = f" [{book_id[:8]}{extra}]" if index else ""
@@ -46,10 +64,10 @@ def _title_path(library, title, book_id, current=None, taken=None):
         if _RESERVED.fullmatch(stem.split(".", 1)[0].rstrip()) or re.fullmatch(_ID, stem, re.I):
             stem = "_" + stem[:-1] if len(stem.encode("utf-16-le")) == size else "_" + stem
         name = (stem.rstrip(" .") or "無題") + suffix
-        if name.casefold() not in taken:
+        if _name_key(name) not in taken:
             path = library / name
             # 8.3形式の短い別名等も上書きしない。
-            if current == path or not os.path.lexists(path):
+            if not os.path.lexists(path) or _same_folder(current, path):
                 return path
     raise ValueError("資料フォルダ名が重複しています。タイトルを変更してください。")
 
@@ -57,7 +75,7 @@ def _title_path(library, title, book_id, current=None, taken=None):
 def _rename(source, target):
     if source.parent != target.parent and source.parent.parent != target.parent:
         raise ValueError("資料フォルダの指定が正しくありません。")
-    if source != target and os.path.lexists(target):
+    if os.path.lexists(target) and not _same_folder(source, target):
         raise ValueError("既存のファイルやフォルダを上書きできません。")
     source.rename(target)
 
@@ -71,8 +89,18 @@ def _checked(value, pattern=_ID):
 def _child(parent, name):
     # 呼び出し元で固定名または検査済みの ID に限定する。
     path = parent / name
-    if path.is_symlink() or path.is_junction() or (path.is_file() and path.stat().st_nlink > 1):
+    if path.is_symlink() or path.is_junction():
         raise ValueError("外部へのリンクを含む保存先は使用できません。")
+    try:
+        info = path.stat(follow_symlinks=False)
+    except FileNotFoundError:
+        return path
+    if stat.S_ISREG(info.st_mode):
+        if info.st_nlink > 1:
+            raise ValueError("外部へのリンクを含む保存先は使用できません。")
+    elif not stat.S_ISDIR(info.st_mode):
+        # In particular, do not block a request indefinitely reading a POSIX FIFO.
+        raise ValueError("通常のファイルまたはフォルダを指定してください。")
     return path
 
 
@@ -153,10 +181,14 @@ def _location(value):
         raise ValueError("端末内の既存フォルダを絶対パスで指定してください。")
     try:
         path = path.resolve(strict=True)
-    except OSError as exc:
+    except (OSError, RuntimeError) as exc:
         raise ValueError("保存先が見つかりません。既存のフォルダを指定してください。") from exc
     if not path.is_dir() or path.drive.startswith("\\\\") or path.is_relative_to(_APP):
         raise ValueError("アプリ本体の外にあるローカルフォルダを選んでください。")
+    if sys.platform == "darwin" and len(path.parts) >= len(_APP.parts):
+        # Path equality is case-sensitive on POSIX even on a case-insensitive APFS volume.
+        if Path(*path.parts[:len(_APP.parts)]).samefile(_APP):
+            raise ValueError("アプリ本体の外にあるローカルフォルダを選んでください。")
     if any(p.name.casefold() in {"readinglabdata", "deepyomidata"} for p in (path, *path.parents)):
         raise ValueError("読書データの外にある親フォルダを指定してください。")
     return path
@@ -418,7 +450,7 @@ class Store:
         """明示操作時だけ旧ID名の資料を改名する。ファイルの中身には触れない。"""
         library = self._library()
         records = self._records(library)
-        taken = {p.name.casefold() for p in library.iterdir()}
+        taken = {_name_key(p.name) for p in library.iterdir()}
         moved = []
         try:
             for source, meta in sorted(records.values(), key=lambda row: row[1]["created"]):
@@ -432,7 +464,7 @@ class Store:
                 target = _title_path(library, meta["title"], bid, taken=taken)
                 _rename(source, target)
                 moved.append((source, target))
-                taken.add(target.name.casefold())
+                taken.add(_name_key(target.name))
         except (ValueError, OSError) as exc:
             for source, target in reversed(moved):
                 try:

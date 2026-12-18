@@ -265,7 +265,7 @@ class ReadingLab:
                     self.store.generation_provider = self.provider
                     return self.status()
             except ImportError:
-                raise ValueError("AI 接続に必要なライブラリがありません。Setup.cmd を実行して再起動してください。") from None
+                raise ValueError("AI 接続に必要なライブラリがありません。README の手順でセットアップし、アプリを再起動してください。") from None
             finally:
                 with self.lock:
                     self.connecting = False
@@ -419,7 +419,7 @@ class ReadingLab:
                 options = dict(effort=prefs["reflectionEffort"])
             if web:
                 selected = next((m for m in self.ai.models if m["id"] == options.get("model")), self.ai.models[0])
-                if selected.get("search") is False or self.provider == "gemini":
+                if selected.get("search") is False:
                     raise ValueError("このモデルでは Web 検索を利用できません。検索をオフにしてください。")
                 if self.provider == "claude":
                     options["web"] = True

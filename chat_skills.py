@@ -1,18 +1,20 @@
 """Only explicitly selected Markdown instructions, never executable skill assets."""
 import os
 from pathlib import Path
+import sys
 
 
 def roots():
     home = Path.home()
     project = Path(__file__).resolve().parent
-    return {
+    locations = {
         "DeepYomi": project / "skills",
         "Codex": Path(os.environ.get("CODEX_HOME", home / ".codex")) / "skills",
         "Personal": home / ".agents/skills",
-        "Project": project / ".agents/skills",
-        "Workspace": project.parent / ".agents/skills",
     }
+    if not getattr(sys, "frozen", False):
+        locations.update(Project=project / ".agents/skills", Workspace=project.parent / ".agents/skills")
+    return locations
 
 
 def catalog():

@@ -1,0 +1,31 @@
+import os
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+from app_paths import config_dir
+from desktop_browser import open_url
+
+
+class PlatformTest(unittest.TestCase):
+    def test_settings_by_platform(self):
+        home = Path.cwd() / "テスト ユーザー"
+        env = {"LOCALAPPDATA": str(home / "Local"), "XDG_CONFIG_HOME": str(home / "settings")}
+        self.assertEqual(config_dir("win32", home, env), home / "Local/DeepYomi")
+        self.assertEqual(config_dir("darwin", home, env), home / "Library/Application Support/DeepYomi")
+        self.assertEqual(config_dir("linux", home, env), home / "settings/DeepYomi")
+        for env in ({}, {"XDG_CONFIG_HOME": "relative"}):
+            self.assertEqual(config_dir("linux", home, env), home / ".config/DeepYomi")
+
+    def test_headless_linux(self):
+        with (patch.object(sys, "platform", "linux"),
+              patch.dict(os.environ, DISPLAY="", WAYLAND_DISPLAY=""),
+              patch("webbrowser.open") as launch):
+            self.assertFalse(open_url("http://127.0.0.1:8766/"))
+            launch.assert_not_called()
+
+    def test_mac_browser(self):
+        with patch.object(sys, "platform", "darwin"), patch("webbrowser.open",return_value=True) as launch:
+            self.assertTrue(open_url("http://127.0.0.1:8766/"))
+            launch.assert_called_once_with("http://127.0.0.1:8766/")

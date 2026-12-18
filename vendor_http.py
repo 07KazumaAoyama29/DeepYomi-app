@@ -14,10 +14,9 @@ from ai_contract import Stopped
 HOSTS = {
     "api": "api.openai.com",
     "chatgpt": "api.openai.com",
-    "gemini": "generativelanguage.googleapis.com",
     "claude": "api.anthropic.com",
 }
-LABELS = {"api": "OpenAI API", "chatgpt": "ChatGPT", "gemini": "Gemini API", "claude": "Claude API"}
+LABELS = {"api": "OpenAI API", "chatgpt": "ChatGPT", "claude": "Claude API"}
 
 
 def _http_error(status, mode):
@@ -62,9 +61,7 @@ def request(mode, token, method, path, body=None, stop=None):
                 raise Stopped()
             conn.sock.settimeout(120)
             threading.Thread(target=_watch, args=(conn.sock,stop,finished), daemon=True).start()
-        if mode == "gemini":
-            headers = {"x-goog-api-key": secret}
-        elif mode == "claude":
+        if mode == "claude":
             headers = {"x-api-key": secret, "anthropic-version": "2023-06-01"}
         else:
             headers = {"Authorization": "Bearer " + secret}

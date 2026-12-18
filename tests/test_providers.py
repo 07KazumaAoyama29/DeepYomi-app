@@ -12,7 +12,6 @@ from reading import ReadingLab, make_message
 from storage import Store
 from test_reading import Fake
 from test_responses_ai import completed, events
-from test_gemini_ai import model as gemini_model, stream as gemini_stream, chunk
 from test_claude_ai import answer as claude_answer
 
 
@@ -141,27 +140,42 @@ class ProviderTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "AI 処理中"):
             self.change("api")
 
+    def test_retired_provider_requires_explicit_selection(self):
+        self.send("保存済みの質問")
+        (self.home / "provider.json").write_text('{"provider":"gemini"}', encoding="utf8")
+        factory = Mock(return_value=Fake())
+        self.manager = Providers(self.home, codex=factory, oauth=self.oauth)
+        self.lab = ReadingLab(Store(self.home / "location.json"), self.manager)
+        status = self.lab.status()
+        self.assertFalse(status["ai"])
+        self.assertFalse(status["connection"]["connected"])
+        self.assertIn("接続先を選択",status["connection"]["error"])
+        self.assertEqual(self.req("book")["topics"][0]["messages"][0]["text"], "保存済みの質問")
+        with self.assertRaisesRegex(ValueError,"接続先を選択"):
+            self.change("gemini")
+        factory.assert_not_called()
+        self.https.assert_not_called()
+        self.assertTrue(self.change("codex")["ai"])
+
     def test_vendor_isolation_and_history(self):
         self.connect()
-        self.change("gemini")
-        self.reply(dict(models=[gemini_model("gemini-2.5-flash")]))
-        state = self.change("gemini", "connect", key="AIza-dummy")
-        self.assertNotIn("AIza-dummy", str(state))
-        self.req("update", topic=self.tid, model="gemini-2.5-flash", effort="auto")
-        self.req("setGeneration", scope="generation", model="gemini-2.5-flash", effort="auto")
-        self.conn.getresponse.return_value = gemini_stream(chunk("花は春に咲きます。",finishReason="STOP"))
+        self.req("update", topic=self.tid, model="gpt-4.1-mini", effort="auto")
+        self.req("setGeneration", scope="generation", model="gpt-4.1-mini", effort="auto")
+        self.reply(events(completed("花は春に咲きます。")))
         self.send("開花の季節は？")
-        self.https.assert_called_with("generativelanguage.googleapis.com",timeout=15)
+        self.https.assert_called_with("api.openai.com",timeout=15)
         headers = self.conn.request.call_args.args[3]
-        self.assertEqual(headers["x-goog-api-key"],"AIza-dummy")
-        self.assertNotIn("Authorization",headers)
+        self.assertEqual(headers["Authorization"],"Bearer dummy-personal-key")
+        self.assertNotIn("x-api-key",headers)
         self.req("saveReflection", revision=0, workRating=3, experienceRating=4, impression="感想")
+        self.assertNotIn("model",self.change("claude")["generation"])
+        self.reply(dict(data=[dict(id="claude-no-search",capabilities={})]))
+        self.change("claude","connect",key="sk-ant-dummy")
         with self.assertRaisesRegex(ValueError,"検索"):
             self.req("analyzeReflection",revision=1,web=True)
-        self.assertNotIn("model",self.change("claude")["generation"])
         self.reply(dict(data=[dict(id="claude-demo",capabilities=dict(
             server_tools=dict(web_search=dict(supported=True))))]))
-        self.change("claude","connect",key="sk-ant-dummy")
+        self.change("claude","refresh")
         self.req("update",topic=self.tid,model="claude-demo",effort="auto")
         self.conn.getresponse.return_value = claude_answer("日照にもよります。")
         topic = self.send("条件は？")
@@ -169,11 +183,11 @@ class ProviderTest(unittest.TestCase):
         _, path, body, headers = self.conn.request.call_args.args
         self.assertEqual(path,"/v1/messages")
         self.assertEqual(headers["x-api-key"],"sk-ant-dummy")
-        self.assertNotIn("x-goog-api-key",headers)
+        self.assertNotIn("Authorization",headers)
         self.assertNotIn("tools",json.loads(body))
         self.assertIn("花は春に咲きます",body.decode())
         self.assertEqual([m["provider"] for m in topic["messages"] if m["role"]=="assistant"],
-                         ["gemini","claude"])
+                         ["api","claude"])
         self.conn.getresponse.return_value = claude_answer("未確認です。")
         self.send("文献は？","verify")
         self.assertEqual(json.loads(self.conn.request.call_args.args[2])["tools"][0]["name"],"web_search")
@@ -181,19 +195,18 @@ class ProviderTest(unittest.TestCase):
         result = self.req("analyzeReflection",revision=1)
         self.assertEqual(result["reflection"]["analysis"],"再考")
         self.change("claude","logout")
-        self.assertEqual(self.change("gemini")["generation"]["model"],"gemini-2.5-flash")
-        self.reply(dict(models=[gemini_model("gemini-2.5-flash")]))
-        self.change("gemini","refresh")
-        self.assertEqual(self.conn.request.call_args.kwargs["headers"],{"x-goog-api-key":"AIza-dummy"})
-        self.assertTrue(self.change("api")["ai"])
+        self.assertEqual(self.change("api")["generation"]["model"],"gpt-4.1-mini")
+        self.reply(dict(data=[dict(id="gpt-4.1-mini")]))
+        self.assertTrue(self.change("api","refresh")["ai"])
+        self.assertEqual(self.conn.request.call_args.kwargs["headers"],{"Authorization":"Bearer dummy-personal-key"})
         self.assertFalse(self.change("claude")["ai"])
         for path in self.home.rglob("*"):
             if path.is_file():
                 self.assertNotIn(b"sk-ant-dummy",path.read_bytes())
-                self.assertNotIn(b"AIza-dummy",path.read_bytes())
+                self.assertNotIn(b"dummy-personal-key",path.read_bytes())
 
     def test_wrong_vendor_key_never_leaves_app(self):
-        for mode,key in [("api","sk-ant-example"), ("gemini","sk-proj-example"),
+        for mode,key in [("api","sk-ant-example"), ("claude","sk-proj-example"),
                          ("claude","AIza-example"), ("claude","AQ.example")]:
             self.change(mode)
             with self.assertRaisesRegex(ValueError,"別の接続先"):

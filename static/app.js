@@ -383,7 +383,7 @@ function cover(item) {
 function reflectionSearch() {
   const id = config.generation?.reflectionModel
   const model = id ? config.models.find(m=>m.id===id) : config.models[0]
-  return config.provider !== 'gemini' && model?.search !== false
+  return model?.search !== false
 }
 const reflection = setupReflection(api, updated => {
   const summary = config.books.find(x=>x.id === updated.id)
@@ -926,12 +926,15 @@ $('right').onkeydown = e => {
 }
 document.addEventListener('keydown',e => {
   if (e.key === 'Escape') hideTip()
-  if (!e.ctrlKey || page !== 'talk' || $('modal').open || e.isComposing) return
+  if (!(e.ctrlKey || e.metaKey) || page !== 'talk' || $('modal').open || e.isComposing) return
   if (e.key.toLowerCase() === 's') {
     e.preventDefault()
     flush()
   }
-  if (e.key === 'Enter' && e.target === $('msg')) $('send').click()
+  if (e.key === 'Enter' && e.target === $('msg')) {
+    e.preventDefault()
+    $('send').click()
+  }
 })
 $('restore').onclick = async () => {
   if (sending.size) return alertUser('送信が終わってから過去版を開いてください。')
@@ -1131,7 +1134,7 @@ function styleHint() {
   const style = chatStyle()
   const model = config.models.find(m=>m.id===active().model)
   const hint = style !== 'verify' ? '' :
-    config.provider === 'gemini' || model?.search === false ? ' この接続ではWeb検索は使えません。' :
+    model?.search === false ? ' この接続ではWeb検索は使えません。' :
     config.provider === 'claude' ? ' Web検索には追加料金がかかる場合があります。' : ''
   asText('styleHint',styles[style][1]+hint+' この議題の次の発言から適用し、送信時に記録します。')
 }

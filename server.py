@@ -1,13 +1,17 @@
-"""Loopback-only HTTP frontend for one Windows user."""
+"""Loopback-only HTTP frontend for a single local user."""
+import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import sys
+import threading
 import time
 from urllib.parse import urlsplit
 
-from codex_bridge import HOME
+from app_paths import CONFIG_DIR
+from desktop_browser import open_url
 from reading import ReadingLab
 from storage import Store
 
@@ -91,18 +95,50 @@ def create_server(lab, port=8766):
     return server
 
 
-if __name__ == "__main__":
-    lab = ReadingLab(Store(HOME / "location.json"))
+def main():
+    parser = argparse.ArgumentParser(description="DeepYomi")
+    parser.add_argument("--no-browser", action="store_true", help="ブラウザを自動で開かない")
+    parser.add_argument("--self-test", action="store_true", help="外部送信なしで配布物を確認")
+    parser.add_argument("command", nargs="?", choices=["chat", "verify"], help="Codex CLI 接続テスト（利用枠を消費）")
+    args = parser.parse_args()
+    if os.name == "posix":
+        os.umask(0o077)
+    if getattr(sys, "frozen", False):
+        import ssl
+        if not ssl.get_default_verify_paths().cafile and not ssl.get_default_verify_paths().capath:
+            import certifi
+            os.environ.setdefault("SSL_CERT_FILE", certifi.where())
+    if args.self_test:
+        from bundle_check import check
+        check()
+        return
+    if args.command:
+        from verify_cli import verify
+        try:
+            verify(basic=args.command == "chat")
+        except Exception as exc:
+            sys.exit(str(exc) if type(exc) is ValueError else "Codex CLI の確認に失敗しました。")
+        print("確認完了。DeepYomi を再起動してください。")
+        return
+    lab = ReadingLab(Store(CONFIG_DIR / "location.json"))
     try:
         server = create_server(lab)
     except OSError:
         sys.exit("127.0.0.1:8766 を使用できません。既に起動中か確認してください。")
     print("DeepYomi  http://127.0.0.1:8766/   終了は Ctrl+C", flush=True)
     with server:
+        if not args.no_browser:
+            threading.Thread(target=open_url, args=("http://127.0.0.1:8766/",), daemon=True).start()
         try:
             server.serve_forever()
         except KeyboardInterrupt:
+            pass
+        finally:
             lab.shutdown()
             until = time.monotonic() + 4
             while lab.jobs and time.monotonic() < until:
                 time.sleep(.1)
+
+
+if __name__ == "__main__":
+    main()

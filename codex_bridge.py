@@ -10,14 +10,16 @@ from pathlib import Path
 import queue
 import re
 import shutil
+import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 import tomllib
 from ai_contract import RESELECT, Stopped
+from app_paths import CONFIG_DIR as HOME
 
-HOME = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "DeepYomi"
 STAMP = HOME / "cli-check.json"
 POLICY = Path(__file__).with_name("AGENTS.md")
 DISABLED = ("shell_tool", "unified_exec", "apps", "multi_agent", "multi_agent_v2",
@@ -27,28 +29,65 @@ START_FAILURE = "Codex を初期化できません。通常権限で CLI の状�
 SESSION = "セッションを再開できません。履歴は残っています。再試行または新規セッションを選択してください。"
 
 
+def _search_path():
+    # Finder and desktop launchers often lack the user's shell PATH. npm's
+    # codex launcher also needs the corresponding node executable on PATH.
+    folders = [p for p in os.get_exec_path() if Path(p).is_absolute()]
+    if os.name == "posix":
+        home = Path.home()
+        folders.extend(str(home / p) for p in (".local/bin", ".npm-global/bin", ".volta/bin", ".cargo/bin"))
+        folders.extend(("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/snap/bin"))
+    return os.pathsep.join(dict.fromkeys(folders))
+
+
 @functools.lru_cache(maxsize=1)
 def executable():
-    cli = shutil.which("codex.exe" if os.name == "nt" else "codex")
+    override = os.environ.get("DEEPYOMI_CODEX")
+    if override:
+        path = Path(override).expanduser()
+        if (not path.is_absolute() or not path.is_file() or not os.access(path, os.X_OK)
+                or os.name == "nt" and path.suffix.lower() != ".exe"):
+            raise ValueError("DEEPYOMI_CODEX に Codex CLI の実行ファイルを絶対パスで指定してください。")
+        return str(path)
+    cli = shutil.which("codex.exe" if os.name == "nt" else "codex", path=_search_path())
+    if not cli and sys.platform == "darwin":
+        for folder in (Path("/Applications"), Path.home() / "Applications"):
+            bundled = folder / "Codex.app/Contents/Resources/codex"
+            if bundled.is_file() and os.access(bundled, os.X_OK):
+                cli = str(bundled)
+                break
     if not cli and os.name == "nt":
         # The Desktop app can put its bundled CLI on PATH only for its own child processes.
         shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
         query = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command",
             "(Get-AppxPackage -Name OpenAI.Codex | Select-Object -First 1).InstallLocation"],
-            capture_output=True, timeout=12, creationflags=subprocess.CREATE_NO_WINDOW)
+            capture_output=True, timeout=12, env=clean_env(), creationflags=subprocess.CREATE_NO_WINDOW)
         location = query.stdout.decode("ascii", errors="ignore").strip()
         if location and Path(location).is_absolute():
             bundled = Path(location) / "app/resources/codex.exe"
             if bundled.is_file():
                 cli = str(bundled)
     if not cli:
-        raise ValueError("Codex CLI が PATH に見つかりません。")
+        raise ValueError("Codex CLI が見つかりません。PATH または DEEPYOMI_CODEX を確認してください。")
     return cli
 
 
 def clean_env():
-    return {k: v for k, v in os.environ.items() if k.upper() not in
-            {"OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "OPENAI_ORG_ID"}}
+    env = {k: v for k, v in os.environ.items() if k.upper() not in
+           {"OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "OPENAI_ORG_ID",
+            "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GOOGLE_API_KEY", "GEMINI_API_KEY"}}
+    env["PATH"] = _search_path()
+    if os.name == "posix" and env.get("DEEPYOMI_CODEX"):
+        folder = Path(env["DEEPYOMI_CODEX"]).expanduser().parent
+        if folder.is_absolute():
+            env["PATH"] = str(folder) + os.pathsep + env["PATH"]
+    if getattr(sys, "frozen", False) and sys.platform.startswith("linux"):
+        # PyInstaller adds its private libraries; the external CLI needs the system libraries.
+        if "LD_LIBRARY_PATH_ORIG" in env:
+            env["LD_LIBRARY_PATH"] = env.pop("LD_LIBRARY_PATH_ORIG")
+        else:
+            env.pop("LD_LIBRARY_PATH", None)
+    return env
 
 
 def check_login():
@@ -95,7 +134,11 @@ def instructions():
 
 
 def fingerprint():
-    digest = hashlib.sha256(Path(__file__).read_bytes() + instructions().encode())
+    # In a PyInstaller distribution the Python modules live inside the executable.
+    code = Path(sys.executable if getattr(sys, "frozen", False) else __file__)
+    with code.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256")
+    digest.update(instructions().encode())
     digest.update(json.dumps([check_login(), command()]).encode())
     return digest.hexdigest()
 
@@ -137,16 +180,19 @@ class Client:
         self.deadline = time.monotonic() + 300
         self.process = subprocess.Popen(command(), cwd=cwd, env=clean_env(), stdin=-1,
                                         stdout=-1, stderr=subprocess.DEVNULL,
+                                        start_new_session=os.name == "posix",
                                         creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         self.events = queue.Queue()
         self.seq = 0
         self.pending = []
-        threading.Thread(target=self._pump, daemon=True).start()
+        self.pump = threading.Thread(target=self._pump, daemon=True)
+        self.pump.start()
 
     def _pump(self):
         try:
-            for line in self.process.stdout:
-                self.events.put(json.loads(line))
+            with self.process.stdout as stream:
+                for line in stream:
+                    self.events.put(json.loads(line))
         except (OSError, ValueError):
             pass
         finally:
@@ -160,9 +206,18 @@ class Client:
         try:
             self.process.wait(2)
         except subprocess.TimeoutExpired:
-            self.process.kill()
+            if os.name == "posix":
+                # An npm launcher may have a native app-server child holding stdout.
+                try:
+                    os.killpg(self.process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            else:
+                self.process.kill()
             self.process.wait()
-        self.process.stdout.close()
+        # Let the reader release the pipe itself. Closing from here could block
+        # when a launcher exits before its child has closed the inherited handle.
+        self.pump.join(timeout=.5)
 
     def read(self):
         while time.monotonic() < self.deadline:
@@ -269,7 +324,7 @@ class Codex:
     def ask(self, prompt, *, model="", effort="", session=None, images=(), schema=None,
             stop=None, emit=lambda *_: None, persistent=False, probe_dir=None):
         if probe_dir is None and (not self.verified or self.verified != fingerprint()):
-            raise ValueError("CLI 安全確認が必要です。verify_cli.py を実行してください。")
+            raise ValueError("「保存先・AI設定」で Codex CLI の接続を再確認してください。")
         with tempfile.TemporaryDirectory(prefix="DeepYomi-") as tmp:
             cwd = str(probe_dir or tmp)
             client = Client(cwd, stop or threading.Event())

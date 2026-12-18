@@ -17,7 +17,7 @@ from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 import uuid
-import webbrowser
+from desktop_browser import open_url
 
 
 ISSUER = "https://auth.openai.com"
@@ -129,7 +129,7 @@ def _authorize(host, client, hint, cancel, consent):
             params["prompt"] = "consent"
         if cancel.is_set():
             raise _Failure("ログインを中止しました。")
-        if not webbrowser.open(ISSUER + "/api/accounts/authorize?" + urlencode(params)):
+        if not open_url(ISSUER + "/api/accounts/authorize?" + urlencode(params)):
             raise _Failure("ログイン用ブラウザを開けませんでした。")
         deadline = time.monotonic() + 300
         while listener.result is None:

@@ -7,8 +7,9 @@ from codex_bridge import Codex
 from storage import _load_json, _write_json
 
 
-API_NAMES = {"api": "OpenAI API", "gemini": "Gemini API", "claude": "Claude API"}
-KEY_PREFIXES = {"api": ("sk-proj-", "sk-svcacct-"), "gemini": ("AIza", "AQ."), "claude": ("sk-ant-",)}
+API_NAMES = {"api": "OpenAI API", "claude": "Claude API"}
+# Keep rejecting keys for removed services before sending them to another vendor.
+KEY_PREFIXES = {"api": ("sk-proj-", "sk-svcacct-"), "unsupported": ("AIza", "AQ."), "claude": ("sk-ant-",)}
 
 
 class Providers:
@@ -30,8 +31,8 @@ class Providers:
                     raise ValueError
                 self.mode = mode
             except (ValueError, KeyError, OSError, TypeError):
-                # Do not activate a previously verified CLI after a corrupt selection.
-                self.mode = "api"
+                # Removed or unreadable selections must not activate another account.
+                self.mode = "unavailable"
         if self.mode == "codex":
             self._clients["codex"] = codex()
 
@@ -62,13 +63,15 @@ class Providers:
             state.update(connected=bool(self.models), persistent=True)
         elif self.mode in API_NAMES:
             state.update(connected=self.mode in self._keys)
+        elif self.mode == "unavailable":
+            state["error"] = "以前の接続先は利用できません。接続先を選択してください。"
         else:
             try:
                 state.update(self._login().status())
                 if not state["connected"]:
                     self._clients.pop("chatgpt", None)
             except (ImportError, OSError, ValueError):
-                state["error"] = "認証設定を読み込めません。Setup.cmd と設定フォルダを確認してください。"
+                state["error"] = "認証設定を読み込めません。セットアップ状況と設定フォルダを確認してください。"
         return state
 
     def ask(self, prompt, **options):
@@ -85,10 +88,7 @@ class Providers:
         # Bind each callback to one vendor. A retained client cannot read
         # another vendor's key after switching the connection.
         token = partial(self._api_key, self.mode) if self.mode in API_NAMES else self._login().token
-        if self.mode == "gemini":
-            from gemini_ai import GeminiAI
-            client = GeminiAI(token)
-        elif self.mode == "claude":
+        if self.mode == "claude":
             from claude_ai import ClaudeAI
             client = ClaudeAI(token)
         else:
