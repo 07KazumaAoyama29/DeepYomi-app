@@ -31,7 +31,7 @@
     <h2>接続状況</h2>
     <p id="aiInfo" class="notice"></p>
     <h2>AIに送る内容</h2>
-    <p>対話にはDeepYomiの指示を使います。Codex CLIでは個人の指示も送ります。Skillを選ぶと、そのSKILL.md全文も今回の発言と一緒にクラウドに送ります。秘密情報を含むものは選ばないでください。スクリプトや外部アプリは実行しません。</p>
+    <p>対話にはDeepYomiの指示を使います。読書用カスタム指示は全資料で共通です。設定すると対話のたびに選択中のAIに送ります。Codex CLIでは個人の指示も送ります。Skillを選ぶと、そのSKILL.md全文も今回の発言と一緒にクラウドに送ります。秘密情報を含めないでください。スクリプトや外部アプリは実行しません。</p>
     <p>議題の生成や採点には読書メモと問いを、派生する問いの提案には元の発言と周辺の会話を使います。対話では資料情報、メモ、議題一覧、発言、考察の内容を使います。</p>
     <p>関連議題の判定では、完了した議題のタイトルと会話テキスト、非表示を除く未着手の議題名を送ります。</p>
     <p>「保存してAIと振り返る」では評価・感想、作品名、登録した本文、読書メモ、考察、非表示を含む全議題の対話ログ、資料や対話の添付から抽出したテキストを送ります。長文は抜粋します。原論文のWeb確認を選んだ場合は、公開情報を探す検索語も外部に送られます。</p>
@@ -47,8 +47,8 @@
       <div class="row">
         <h2>AI接続</h2>
         <select id="provider" class="end" aria-label="AIの接続方法">
-          <option value="codex">Codex CLI</option>
           <option value="chatgpt">ChatGPT</option>
+          <option value="codex">Codex CLI</option>
           <option value="api">OpenAI API</option>
           <option value="claude">Claude API</option>
           <option value="unavailable" hidden disabled>接続先を選択</option>
@@ -216,6 +216,12 @@
             <h2 id="optionsTitle">対話オプション</h2>
             <label>対話スタイル<select id="chatStyle"></select></label>
             <p id="styleHint"></p>
+            <details id="instructionPanel">
+              <summary>読書用カスタム指示 <small id="instructionState"></small></summary>
+              <label class="sr" for="chatInstructions">読書用カスタム指示</label>
+              <textarea id="chatInstructions" rows="4" aria-describedby="instructionHint" placeholder="例：私の解釈に反例があれば、本文の根拠と一緒に示してください。"></textarea>
+              <p id="instructionHint">全資料・全接続先で共通です。対話のたびに選択中のAIに送ります。空欄で保存すると解除できます。</p>
+            </details>
             <label>別の議題を参照<select id="ref"></select></label>
             <p>選んだ議題の直近の発言を最大6件、今回の対話に含めます。</p>
             <div id="materialLabel">
@@ -226,7 +232,11 @@
               <label><input id="fresh" type="checkbox"> 新規セッションで続ける</label>
               <p>通常はオフ。以前の対話を再開できないときに、この議題の確定済みの会話を新しいCodexセッションに渡します。履歴は残ります。</p>
             </div>
-            <div class="row"><button id="closeOptions" class="primary end">閉じる</button></div>
+            <div id="instructionError" role="alert" class="error"></div>
+            <div class="row">
+              <button id="undoInstructions" hidden>指示を元に戻す</button>
+              <button id="closeOptions" class="primary end">閉じる</button>
+            </div>
           </dialog>
         </div>
       </article>

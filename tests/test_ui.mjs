@@ -42,13 +42,19 @@ Object.assign(topics[0],{rationale:'生成理由',focus:'考える目的',eviden
 const b = {id:'dummy',title:'検証',memo:'メモ全文',output:'',revision:0,attachments:[],topics}
 const status = {books:[b],path:'dummy',models:[{id:'test',default:'low',efforts:['low','high']}],ai:true,provider:'codex'}
 const calls=[]
-let fail=false,copy=''
+let fail=false,copy='',instructions=''
 Object.defineProperty(global.navigator,'clipboard',{value:{writeText:text=>{copy=text}}})
 global.fetch=async (url,init)=>{
   const action=url.split('/').at(-1), p=JSON.parse(init.body)
   calls.push(action)
   let result
   if(action==='status') result=status
+  else if(action==='chatInstructions') result={text:instructions}
+  else if(action==='saveChatInstructions'){
+    assert.equal(p.previous,instructions)
+    if(fail) result={error:'指示を保存できません'}
+    else { instructions=p.text.trim();result={} }
+  }
   else if(action==='book') result=b
   else if(action==='saveReflection'){
     assert.equal(p.workRating,2)
@@ -160,8 +166,9 @@ cards.children[0].children[0].onclick()
 assert.equal(elements.reason.children[0].textContent,'引用')
 assert.deepEqual(readExplanation(elements.reason.children[1]),['生成理由','考える目的'])
 assert.equal(history.children.length,0)
-elements.optionsButton.onclick()
+await elements.optionsButton.onclick()
 assert.equal(elements.chatOptions.open,true)
+assert.equal(elements.instructionState.textContent,'未設定')
 assert.equal(elements.chatStyle.children.length,6)
 elements.chatStyle.value='critique'
 elements.chatStyle.onchange()
@@ -179,7 +186,21 @@ divider.onpointermove({clientX:626})
 assert.equal(divider['aria-valuenow'],60)
 divider.ondblclick()
 assert.equal(divider['aria-valuenow'],50)
-assert.deepEqual(calls,['status','book','setGeneration'])
+assert.deepEqual(calls,['status','book','setGeneration','chatInstructions'])
+await elements.optionsButton.onclick()
+const field=elements.chatInstructions
+field.value='反例を挙げる'
+field.oninput()
+assert.equal(elements.closeOptions.textContent,'保存して閉じる')
+fail=true
+await elements.closeOptions.onclick()
+assert.equal(elements.chatOptions.open,true)
+assert.equal(elements.instructionError.textContent,'指示を保存できません')
+assert.equal(field.value,'反例を挙げる')
+fail=false
+await elements.closeOptions.onclick()
+assert.equal(elements.chatOptions.open,false)
+assert.equal(instructions,'反例を挙げる')
 msg.value='下書きA'
 msg.oninput({target:msg})
 writing.value='共通の考察'
@@ -195,9 +216,18 @@ elements.findText.oninput()
 assert.deepEqual([memo.selectionStart,memo.selectionEnd],[2,4])
 await back.onclick()
 cards.children[1].children[0].onclick()
-elements.optionsButton.onclick()
+await elements.optionsButton.onclick()
+assert.equal(elements.instructionState.textContent,'適用中')
+assert.equal(field.value,'反例を挙げる')
+field.value='変更'
+field.oninput()
+elements.undoInstructions.onclick()
+assert.equal(field.value,'反例を挙げる')
+field.value=''
+field.oninput()
 assert.equal(elements.chatStyle.value,'standard')
-elements.closeOptions.onclick()
+await elements.closeOptions.onclick()
+assert.equal(instructions,'')
 assert.deepEqual(readExplanation(elements.reason.children[1]),['未生成','未生成'])
 assert.equal(memo.hidden,false)
 assert.equal(msg.value,'')

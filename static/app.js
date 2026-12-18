@@ -862,7 +862,7 @@ async function flush() {
 }
 $('save').onclick = flush
 window.addEventListener('beforeunload',e => {
-  if (reflection.dirty() || sending.size || formDirty || saving || dirty() || [...drafts.values()].some(d => d.text || d.files.length)) {
+  if (instructionsDirty() || reflection.dirty() || sending.size || formDirty || saving || dirty() || [...drafts.values()].some(d => d.text || d.files.length)) {
     e.preventDefault()
     e.returnValue = ''
   }
@@ -929,6 +929,10 @@ document.addEventListener('keydown',e => {
   if (!(e.ctrlKey || e.metaKey) || page !== 'talk' || $('modal').open || e.isComposing) return
   if (e.key.toLowerCase() === 's') {
     e.preventDefault()
+    if ($('chatOptions').open) {
+      if (instructionsDirty()) $('closeOptions').click()
+      return
+    }
     flush()
   }
   if (e.key === 'Enter' && e.target === $('msg')) {
@@ -1139,12 +1143,62 @@ function styleHint() {
   asText('styleHint',styles[style][1]+hint+' この議題の次の発言から適用し、送信時に記録します。')
 }
 $('chatStyle').onchange = () => { draft().style = $('chatStyle').value; styleHint() }
-$('optionsButton').onclick = () => {
+const instructionField = $('chatInstructions')
+let savedInstructions = ''
+function instructionsDirty() {
+  return $('chatOptions').open && instructionField.value !== savedInstructions
+}
+function instructionState() {
+  const changed = instructionsDirty()
+  asText('instructionState',changed ? '未保存' : savedInstructions ? '適用中' : '未設定')
+  $('undoInstructions').hidden = !changed
+  asText('closeOptions',changed ? '保存して閉じる' : '閉じる')
+}
+instructionField.oninput = instructionState
+$('undoInstructions').onclick = () => {
+  instructionField.value = savedInstructions
+  asText('instructionError','')
+  instructionState()
+}
+$('optionsButton').onclick = async () => {
   choices($('chatStyle'),Object.entries(styles).map(([id,[label]])=>[id,label]),chatStyle())
   styleHint()
+  $('instructionPanel').open = false
+  savedInstructions = instructionField.value = ''
+  instructionField.disabled = true
+  asText('instructionError','')
   $('chatOptions').showModal()
+  instructionState()
+  asText('instructionState','読み込み中')
+  $('optionsButton').disabled = true
+  try {
+    const {text} = await api('chatInstructions')
+    savedInstructions = instructionField.value = text
+    instructionField.disabled = false
+    instructionState()
+  } catch (e) {
+    asText('instructionState','読み込み失敗')
+    asText('instructionError',e.message)
+  } finally {
+    $('optionsButton').disabled = false
+  }
 }
-$('closeOptions').onclick = () => $('chatOptions').close()
+$('chatOptions').oncancel = e => {
+  if ($('closeOptions').disabled || (instructionsDirty() && !confirm('カスタム指示の変更を破棄しますか？'))) e.preventDefault()
+}
+$('closeOptions').onclick = async () => {
+  if (!instructionsDirty()) return $('chatOptions').close()
+  instructionField.disabled = $('undoInstructions').disabled = $('closeOptions').disabled = true
+  try {
+    await api('saveChatInstructions',{text:instructionField.value,previous:savedInstructions})
+    $('chatOptions').close()
+  } catch (e) {
+    $('instructionPanel').open = true
+    asText('instructionError',e.message)
+  } finally {
+    instructionField.disabled = $('undoInstructions').disabled = $('closeOptions').disabled = false
+  }
+}
 $('fresh').onchange = e => { draft().fresh = e.target.checked }
 $('material').onchange = e => { draft().material = e.target.checked }
 $('ref').onchange = e => { draft().ref = e.target.value }

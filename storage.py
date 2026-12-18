@@ -294,6 +294,27 @@ class Store:
             except (KeyError, TypeError, ValueError, OSError):
                 self._config_error = True
 
+    def chat_instructions(self):
+        path = self.config.with_name("chat-instructions.json")
+        try:
+            value = _load_json(path)
+            if not isinstance(value, str):
+                raise ValueError
+            value.encode("utf-8")
+            return value
+        except FileNotFoundError:
+            return ""
+        except ValueError:
+            raise ValueError("カスタム指示を読み込めません。設定フォルダの chat-instructions.json を確認してください。") from None
+
+    def save_chat_instructions(self, text, previous):
+        if not isinstance(text, str):
+            raise ValueError("カスタム指示は文字で入力してください。")
+        if self.chat_instructions() != previous:
+            raise ValueError("別の画面でカスタム指示が変わりました。入力を控え、対話オプションを開き直してください。")
+        self.config.parent.mkdir(parents=True, exist_ok=True)
+        _write_json(self.config.with_name("chat-instructions.json"), text.strip())
+
     def _generation_path(self):
         suffix = "" if self.generation_provider == "codex" else "-" + self.generation_provider
         return self.config.with_name("generation" + suffix + ".json")

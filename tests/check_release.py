@@ -55,6 +55,7 @@ def smoke(folder):
                 assert b"DeepYomi" in page and b"gemini" not in page.lower()
                 assert b"setupProviders" in call("/providers.js")
                 state = call("status")
+                assert state["provider"] == "chatgpt" and not state["connection"]["pending"]
                 assert not state["ai"] and not state["errorMessage"]
                 if run == 0:
                     assert not state["path"]

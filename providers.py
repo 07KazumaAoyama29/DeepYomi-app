@@ -13,7 +13,7 @@ KEY_PREFIXES = {"api": ("sk-proj-", "sk-svcacct-"), "unsupported": ("AIza", "AQ.
 
 
 class Providers:
-    MODES = ("codex", "chatgpt", *API_NAMES)
+    MODES = ("chatgpt", "codex", *API_NAMES)
 
     def __init__(self, home: Path, *, codex=Codex, oauth=None, responses=None):
         self.home = home
@@ -23,7 +23,7 @@ class Providers:
         self._responses = responses
         self._keys: dict[str, str] = {}
         self._clients: dict[str, AIClient] = {}
-        self.mode = "codex"
+        self.mode = "chatgpt"
         if self.path.exists():
             try:
                 mode = _load_json(self.path)["provider"]

@@ -81,6 +81,29 @@ class AppTest(unittest.TestCase):
             time.sleep(.01)
         self.fail("応答待ち")
 
+    def test_chat_instructions_saved_across_topics_and_restart(self):
+        rule = "反例を挙げる。\n根拠も添える。"
+        self.assertEqual(self.req("chatInstructions"), {"text": ""})
+        self.req("saveChatInstructions", text=rule, previous="")
+        self.lab = ReadingLab(Store(self.path / "setting.json"), Fake())
+        self.assertEqual(self.req("chatInstructions"), {"text": rule})
+        for index, topic in enumerate([self.a, self.b]):
+            self.send(topic, "質問", style="critique")
+            self.wait(index)
+            prompt = self.lab.ai.calls[-1][0]
+            self.assertEqual(prompt.count(rule), 1)
+            self.assertIn("反論・批判", prompt)
+        self.assertNotIn(rule, str(self.req("book")))
+        with self.assertRaisesRegex(ValueError, "別の画面"):
+            self.req("saveChatInstructions", text="古いタブ", previous="")
+        self.req("saveChatInstructions", text="  ", previous=rule)
+        self.send(self.a, "続き")
+        self.wait()
+        prompt, params = self.lab.ai.calls[-1]
+        self.assertTrue(params["session"])
+        self.assertNotIn(rule, prompt)
+        self.assertIn("指定なし", prompt)
+
     def test_style_per_turn(self):
         self.send(self.a,"反例は？",style="critique")
         self.assertEqual(self.wait()["messages"][0]["style"],"critique")

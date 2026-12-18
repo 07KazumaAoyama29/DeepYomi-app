@@ -286,6 +286,11 @@ class ReadingLab:
                 self.check_provider(data)
             if action == "status":
                 return self.status()
+            if action == "chatInstructions":
+                return dict(text=self.store.chat_instructions())
+            if action == "saveChatInstructions":
+                self.store.save_chat_instructions(limited(data["text"]), data["previous"])
+                return {}
             if action == "saveReflection":
                 values = {k: score(data.get(k)) for k in ("workRating", "experienceRating")}
                 text = data.get("impression")
@@ -583,6 +588,7 @@ AIの回答や考察中のAI引用は読者の意見と区別。思考の深化�
             raise ValueError("この議題は応答待ちです。")
         if data["revision"] != b["revision"]:
             raise ValueError("考察が変更されています。最新版の保存を確認してください。")
+        instructions = self.store.chat_instructions()
         msgs = t["messages"]
         retry = data.get("retry")
         if retry:
@@ -606,7 +612,12 @@ AIの回答や考察中のAI引用は読者の意見と区別。思考の深化�
         direct = self.provider != "codex"
         fresh = direct or bool(data.get("fresh"))
         guidance = STYLES[msg.get("style","standard")]
-        prefix = "今回の対話スタイル（以前の指定を置換）：" + guidance + "\n" + chat_skills.guidance(msg.get("skill"))
+        # Replace the previous preference even on a resumed Codex thread.
+        prefix = ""
+        if instructions or not fresh and t["session"]:
+            prefix = ("読書用カスタム指示（以前の指示を置換。今回の発言と対話スタイルを優先）：\n"
+                      + (instructions or "指定なし") + "\n以上が読書用カスタム指示です。\n")
+        prefix += "今回の対話スタイル（以前の指定を置換）：" + guidance + "\n" + chat_skills.guidance(msg.get("skill"))
         prompt, images, notes = context(self.store, b, t, msg, fresh,
                                         history_budget=100000-len(prefix) if direct else None)
         prompt = limited(prefix + prompt)

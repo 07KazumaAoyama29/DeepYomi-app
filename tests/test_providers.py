@@ -23,15 +23,16 @@ class ProviderTest(unittest.TestCase):
         self.oauth = Mock()
         self.oauth.status.return_value = dict(connected=False, pending=False)
         self.oauth.token.return_value = "dummy-plan-token"
-        self.manager = Providers(self.home, codex=Fake, oauth=self.oauth)
-        self.lab = ReadingLab(Store(self.home / "location.json"), self.manager)
-        self.lab.dispatch("configure", dict(path=str(self.home)))
-        self.bid = self.lab.dispatch("saveBook", dict(title="架空の庭", memo="いつ咲く？"))["id"]
-        self.tid = self.req("add", title="花はいつ咲く？")["topics"][0]["id"]
         transport = patch("vendor_http.HTTPSConnection")
         self.https = transport.start()
         self.conn = self.https.return_value
         self.addCleanup(transport.stop)
+        self.codex = Mock(side_effect=Fake)
+        self.manager = Providers(self.home, codex=self.codex, oauth=self.oauth)
+        self.lab = ReadingLab(Store(self.home / "location.json"), self.manager)
+        self.lab.dispatch("configure", dict(path=str(self.home)))
+        self.bid = self.lab.dispatch("saveBook", dict(title="架空の庭", memo="いつ咲く？"))["id"]
+        self.tid = self.req("add", title="花はいつ咲く？")["topics"][0]["id"]
 
     def reply(self, value, status=200):
         stream = BytesIO(value if isinstance(value, bytes) else json.dumps(value).encode())
@@ -61,7 +62,25 @@ class ProviderTest(unittest.TestCase):
             time.sleep(.01)
         self.fail("timeout")
 
+    def test_first_run_is_offline_chatgpt_and_preserves_selected_cli(self):
+        state = self.lab.status()
+        self.assertEqual(state["provider"], "chatgpt")
+        self.assertFalse(state["ai"])
+        self.assertFalse(state["connection"]["connected"])
+        self.codex.assert_not_called()
+        self.oauth.start.assert_not_called()
+        self.oauth.token.assert_not_called()
+        self.https.assert_not_called()
+        self.assertFalse((self.home / "provider.json").exists())
+        self.change("codex")
+        reopened = Providers(self.home, codex=Fake, oauth=self.oauth)
+        self.assertEqual(reopened.mode, "codex")
+        self.assertTrue(reopened.models)
+
     def test_switch_and_resume(self):
+        self.req("saveChatInstructions", text="引用と解釈を区別", previous="")
+        self.change("codex")
+        self.req("update", topic=self.tid, model="検証用A", effort="low")
         first = self.send("最初の質問")
         self.assertTrue(first["session"])
         self.connect()
@@ -74,6 +93,7 @@ class ProviderTest(unittest.TestCase):
         payload = body.decode()
         self.assertNotIn(first["session"], payload)
         self.assertIn("最初の質問", payload)
+        self.assertIn("引用と解釈を区別", payload)
         self.assertEqual(current["messages"][-1]["provider"], "api")
         self.change("chatgpt")
         self.change("chatgpt", "login", profile="")
@@ -86,6 +106,7 @@ class ProviderTest(unittest.TestCase):
         _, _, body, headers = self.conn.request.call_args.args
         self.assertEqual(headers["Authorization"], "Bearer dummy-plan-token")
         self.assertIn("春です", body.decode())
+        self.assertIn("引用と解釈を区別", body.decode())
         self.change("chatgpt", "logout")
         self.oauth.logout.assert_called_once()
         self.change("codex")
@@ -93,6 +114,7 @@ class ProviderTest(unittest.TestCase):
         last = self.send("続けて")
         self.assertNotEqual(last["session"], first["session"])
         self.assertIn("桜です", self.manager._clients["codex"].calls[-1][0])
+        self.assertIn("引用と解釈を区別", self.manager._clients["codex"].calls[-1][0])
 
     def test_separate_settings_and_no_key_on_disk(self):
         state = self.connect()
@@ -141,6 +163,8 @@ class ProviderTest(unittest.TestCase):
             self.change("api")
 
     def test_retired_provider_requires_explicit_selection(self):
+        self.change("codex")
+        self.req("update", topic=self.tid, model="検証用A", effort="low")
         self.send("保存済みの質問")
         (self.home / "provider.json").write_text('{"provider":"gemini"}', encoding="utf8")
         factory = Mock(return_value=Fake())
@@ -158,6 +182,7 @@ class ProviderTest(unittest.TestCase):
         self.assertTrue(self.change("codex")["ai"])
 
     def test_vendor_isolation_and_history(self):
+        self.req("saveChatInstructions", text="参考例を添える", previous="")
         self.connect()
         self.req("update", topic=self.tid, model="gpt-4.1-mini", effort="auto")
         self.req("setGeneration", scope="generation", model="gpt-4.1-mini", effort="auto")
@@ -186,6 +211,7 @@ class ProviderTest(unittest.TestCase):
         self.assertNotIn("Authorization",headers)
         self.assertNotIn("tools",json.loads(body))
         self.assertIn("花は春に咲きます",body.decode())
+        self.assertIn("参考例を添える",body.decode())
         self.assertEqual([m["provider"] for m in topic["messages"] if m["role"]=="assistant"],
                          ["api","claude"])
         self.conn.getresponse.return_value = claude_answer("未確認です。")
@@ -194,6 +220,7 @@ class ProviderTest(unittest.TestCase):
         self.conn.getresponse.return_value = claude_answer('{"analysis":"再考"}')
         result = self.req("analyzeReflection",revision=1)
         self.assertEqual(result["reflection"]["analysis"],"再考")
+        self.assertNotIn("参考例を添える",self.conn.request.call_args.args[2].decode())
         self.change("claude","logout")
         self.assertEqual(self.change("api")["generation"]["model"],"gpt-4.1-mini")
         self.reply(dict(data=[dict(id="gpt-4.1-mini")]))

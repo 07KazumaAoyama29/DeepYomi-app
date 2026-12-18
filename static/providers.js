@@ -31,7 +31,7 @@ export function setupProviders(api, onUpdate) {
     clearTimeout(polling)
     generation++
     current = data
-    const mode = data.provider || 'codex'
+    const mode = data.provider || 'chatgpt'
     const c = data.connection || {}
     const codex = mode === 'codex', chat = mode === 'chatgpt'
     panel.value = mode
