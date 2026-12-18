@@ -18,7 +18,9 @@
 
 ## はじめに
 
-個人版 v0.1.1 を基にした公開準備版です。Windows 11 と Ubuntu 24.04（WSL、x86_64）で保存・再起動を確認しています。Windows 同梱版では [ChatGPT 公式 OAuth で読書から振り返りまで](docs/phase6-windows.md) を確認しました。Mac 実機と他の接続先の実通信は今回の検証対象外です。一般公開前の未署名ビルドです。
+個人版 v0.1.1 を基にした公開準備版です。Windows 11 と Ubuntu 24.04（WSL、x86_64）で保存・再起動を確認しています。Windows 同梱版では [ChatGPT 公式 OAuth で読書から振り返りまで](docs/phase6-windows.md) と [Windows 先行版の長文・PDF・画像・検索](docs/phase8-windows.md) を確認しました。Mac 実機と API キーでの実通信は未確認です。一般公開前の未署名ビルドです。
+
+Windows 同梱版を使う前に [Windows 版の追加条件と起動手順](START.md) を確認してください。追加条件の対象は Python に含まれる Microsoft のコードです。
 
 ### Python 同梱版を使う場合
 

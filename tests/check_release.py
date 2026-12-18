@@ -1,5 +1,6 @@
 """Smoke test an extracted portable directory using a private local profile."""
 from http.client import HTTPConnection
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -11,8 +12,8 @@ import tempfile
 import time
 
 
-def call(action, **data):
-    c = HTTPConnection("127.0.0.1", 8766, timeout=5)
+def request(port, action, **data):
+    c = HTTPConnection("127.0.0.1", port, timeout=5)
     try:
         if action.startswith("/"):
             c.request("GET", action)
@@ -30,17 +31,22 @@ def call(action, **data):
 
 def smoke(folder):
     executable = folder.resolve() / ("DeepYomi.exe" if os.name == "nt" else "DeepYomi")
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(prefix="読書テスト ") as tmp:
         home = Path(tmp)
         env = dict(os.environ, LOCALAPPDATA=tmp, HOME=tmp, USERPROFILE=tmp, XDG_CONFIG_HOME=tmp,
                    CODEX_HOME=str(home / ".codex"))
+        if os.name == "nt":
+            windows = os.environ["SystemRoot"]
+            env["PATH"] = os.pathsep.join([os.path.join(windows, "System32"), windows])
+        for key in ("PYTHONPATH","PYTHONHOME","DEEPYOMI_CODEX","OPENAI_API_KEY","ANTHROPIC_API_KEY"):
+            env.pop(key, None)
         subprocess.run([str(executable), "--self-test"], env=env, cwd=tmp, check=True, timeout=60)
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        call = partial(request, port)
         for run in range(2):
-            with socket.socket() as probe:
-                if os.name != "nt":
-                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                probe.bind(("127.0.0.1", 8766))
-            p = subprocess.Popen([str(executable), "--no-browser"], env=env, cwd=tmp,
+            p = subprocess.Popen([str(executable), "--no-browser", "--test-port", str(port)], env=env, cwd=tmp,
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             try:
                 deadline = time.monotonic() + 30
@@ -59,10 +65,23 @@ def smoke(folder):
                 assert not state["ai"] and not state["errorMessage"]
                 if run == 0:
                     assert not state["path"]
-                    call("configure", path=tmp)
+                    data = home / "読書 データ"
+                    data.mkdir()
+                    call("configure", path=str(data))
                     book = call("saveBook",title="読書テスト",memo="保存と再開")
+                    call("add", id=book["id"], title="どんな問いか？", expectedProvider="chatgpt")
+                    call("saveChatInstructions", previous="", text="原文を区別")
+                    saved = call("save",id=book["id"],revision=book["revision"],output="初稿")
+                    call("save",id=book["id"],revision=saved["revision"],output="第二稿")
+                    call("saveReflection",id=book["id"],revision=0,workRating=4,experienceRating=5,impression="感想")
                 else:
-                    assert call("book",id=book["id"])["memo"] == "保存と再開"
+                    assert Path(state["path"]).samefile(data) and len(state["books"]) == 1
+                    restored = call("book",id=book["id"])
+                    assert restored["memo"] == "保存と再開" and restored["output"] == "第二稿"
+                    assert restored["topics"][0]["title"] == "どんな問いか？"
+                    assert restored["reflection"]["experienceRating"] == 5
+                    assert call("chatInstructions")["text"] == "原文を区別"
+                    assert call("preview",id=book["id"],backup=saved["revision"])["output"] == "初稿"
             finally:
                 if p.poll() is None:
                     p.send_signal(signal.SIGTERM if os.name=="nt" else signal.SIGINT)

@@ -2,6 +2,16 @@
 
 アーカイブ全体を展開し、同じフォルダにあるファイルを一緒に置いてください。Python と Node.js の追加インストールは不要です。DeepYomi 本体は MIT ライセンスです。同梱物の利用条件は `THIRD_PARTY.md` と `licenses/` を参照してください。
 
+## Windows 版を使用・再配布する前に
+
+Windows 版は x86_64 向けです。同梱の Python に含まれる Microsoft のコードには `licenses/Python.txt` の「Additional Conditions for this Windows binary build」が適用されます。[追加条件の原文](https://github.com/python/cpython/blob/v3.12.5/PC/crtlicense.txt) を確認し、条件に同意する場合のみ使用・再配布してください。
+
+- Microsoft のコードに含まれる権利表示を変えず、Microsoft が提供・推奨する製品と誤解させる名称や商標の使い方をしないでください。
+- Microsoft 以外のプラットフォーム向けに当該コードを再配布したり、有害・欺瞞的・違法なプログラムに含めたりしないでください。
+- 再配布する場合は、配布者と利用者にも当該コードを同等以上に保護する条件への同意を求めてください。これらは Microsoft のコードに関する条件です。
+
+## 起動と終了
+
 1. Windows では DeepYomi.exe、Mac では DeepYomi.command を開きます。Linux では展開したフォルダの端末で `./DeepYomi` を実行します。これは未署名の開発用ビルドです。配布元を確認できないものは実行しないでください。
 2. ブラウザが開かなければ http://127.0.0.1:8766/ を開きます。起動時の端末は開いたままにします。
 3. 「保存先・AI設定」で、アプリの外にある書き込み可能なフォルダの絶対パスを指定します。その直下の DeepYomiData に読書記録を保存します。個人用の端末で使い、複数人で共有しないでください。

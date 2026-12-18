@@ -1,5 +1,6 @@
 """Build a portable, offline-tested archive on the target OS, never upload it."""
 from importlib.metadata import distributions
+import hashlib
 import os
 from pathlib import Path
 import platform
@@ -52,6 +53,13 @@ def notices(folder):
             break
     else:
         raise FileNotFoundError("Python license not found in the build environment")
+
+
+def write_checksum(archive):
+    with archive.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    checksum = archive.with_name(archive.name + ".sha256")
+    checksum.write_text(f"{digest}  {archive.name}\n", encoding="ascii", newline="\n")
 
 
 def main():
@@ -107,6 +115,8 @@ def main():
             with archive.open("rb") as src:
                 shutil.copyfileobj(src, stage)
         os.replace(stage.name, target)
+        if windows:
+            write_checksum(target)
         print(target)
 
 

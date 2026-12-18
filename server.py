@@ -99,8 +99,15 @@ def main():
     parser = argparse.ArgumentParser(description="DeepYomi")
     parser.add_argument("--no-browser", action="store_true", help="ブラウザを自動で開かない")
     parser.add_argument("--self-test", action="store_true", help="外部送信なしで配布物を確認")
+    parser.add_argument("--test-port", type=int, help="配布検証専用の別ポートと専用設定で起動")
     parser.add_argument("command", nargs="?", choices=["chat", "verify"], help="Codex CLI 接続テスト（利用枠を消費）")
     args = parser.parse_args()
+    port, home = 8766, CONFIG_DIR
+    if args.test_port is not None:
+        if args.command or args.self_test or not 1024 <= args.test_port <= 65535 or args.test_port == port:
+            parser.error("配布検証には通常起動と異なるポート（1024〜65535）を単独で指定してください。")
+        port = args.test_port
+        home = CONFIG_DIR / f"test-{port}"
     if os.name == "posix":
         os.umask(0o077)
     if getattr(sys, "frozen", False):
@@ -120,15 +127,16 @@ def main():
             sys.exit(str(exc) if type(exc) is ValueError else "Codex CLI の確認に失敗しました。")
         print("確認完了。DeepYomi を再起動してください。")
         return
-    lab = ReadingLab(Store(CONFIG_DIR / "location.json"))
+    lab = ReadingLab(Store(home / "location.json"))
     try:
-        server = create_server(lab)
+        server = create_server(lab, port)
     except OSError:
-        sys.exit("127.0.0.1:8766 を使用できません。既に起動中か確認してください。")
-    print("DeepYomi  http://127.0.0.1:8766/   終了は Ctrl+C", flush=True)
+        sys.exit(f"127.0.0.1:{port} を使用できません。既に起動中か確認してください。")
+    url = f"http://127.0.0.1:{port}/"
+    print(f"DeepYomi  {url}   終了は Ctrl+C", flush=True)
     with server:
         if not args.no_browser:
-            threading.Thread(target=open_url, args=("http://127.0.0.1:8766/",), daemon=True).start()
+            threading.Thread(target=open_url, args=(url,), daemon=True).start()
         try:
             server.serve_forever()
         except KeyboardInterrupt:

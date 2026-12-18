@@ -9,6 +9,27 @@ from desktop_browser import open_url
 
 
 class PlatformTest(unittest.TestCase):
+    def test_separate_port_uses_separate_config_and_loopback_url(self):
+        import server
+        from io import StringIO
+        for args, port, home in [
+                ([], 8766, server.CONFIG_DIR),
+                (["--test-port", "19991"], 19991, server.CONFIG_DIR / "test-19991")]:
+            with (patch.object(sys, "argv", ["DeepYomi", *args]),
+                  patch("server.Store") as store, patch("server.ReadingLab") as lab,
+                  patch("server.create_server") as create, patch("server.threading.Thread") as launch,
+                  patch("sys.stdout", StringIO()), patch("server.os.umask")):
+                lab.return_value.jobs = {}
+                server.main()
+                store.assert_called_once_with(home / "location.json")
+                create.assert_called_once_with(lab.return_value, port)
+                self.assertEqual(launch.call_args.kwargs["args"], (f"http://127.0.0.1:{port}/",))
+        for value in ("0","8766","65536"):
+            with (patch.object(sys, "argv", ["DeepYomi","--test-port",value]),
+                  patch("sys.stderr", StringIO()), self.assertRaises(SystemExit) as err):
+                server.main()
+            self.assertEqual(err.exception.code, 2)
+
     def test_settings_by_platform(self):
         home = Path.cwd() / "テスト ユーザー"
         env = {"LOCALAPPDATA": str(home / "Local"), "XDG_CONFIG_HOME": str(home / "settings")}
