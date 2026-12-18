@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 import tomllib
+from ai_contract import RESELECT, Stopped
 
 HOME = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "DeepYomi"
 STAMP = HOME / "cli-check.json"
@@ -23,12 +24,7 @@ DISABLED = ("shell_tool", "unified_exec", "apps", "multi_agent", "multi_agent_v2
             "plugins", "memories", "hooks", "computer_use", "image_generation",
             "in_app_browser", "multi_environment_mcp")
 START_FAILURE = "Codex を初期化できません。通常権限で CLI の状態と保存領域を確認してください。"
-RESELECT = "このモデルまたは Thinking は利用できません。再選択してください。"
 SESSION = "セッションを再開できません。履歴は残っています。再試行または新規セッションを選択してください。"
-
-
-class Stopped(Exception):
-    pass
 
 
 @functools.lru_cache(maxsize=1)

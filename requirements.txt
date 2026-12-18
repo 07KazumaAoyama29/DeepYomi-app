@@ -1,2 +1,5 @@
 pypdf==6.21.4
 Pillow==13.0.0
+PyJWT[crypto]>=2.10,<3
+keyring>=25,<27
+jsonschema>=4.23,<5

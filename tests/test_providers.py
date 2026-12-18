@@ -1,0 +1,158 @@
+"""Exercise real dispatch, storage and Responses serialization without cloud access."""
+from io import BytesIO
+import json
+from pathlib import Path
+import tempfile
+import time
+import unittest
+from unittest.mock import Mock, patch
+
+from providers import Providers
+from reading import ReadingLab, make_message
+from storage import Store
+from test_reading import Fake
+from test_responses_ai import completed, events
+
+
+class ProviderTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        self.oauth = Mock()
+        self.oauth.status.return_value = dict(connected=False, pending=False)
+        self.oauth.token.return_value = "dummy-plan-token"
+        self.manager = Providers(self.home, codex=Fake, oauth=self.oauth)
+        self.lab = ReadingLab(Store(self.home / "location.json"), self.manager)
+        self.lab.dispatch("configure", dict(path=str(self.home)))
+        self.bid = self.lab.dispatch("saveBook", dict(title="架空の庭", memo="いつ咲く？"))["id"]
+        self.tid = self.req("add", title="花はいつ咲く？")["topics"][0]["id"]
+        transport = patch("responses_ai.HTTPSConnection")
+        self.conn = transport.start().return_value
+        self.addCleanup(transport.stop)
+
+    def reply(self, value, status=200):
+        stream = BytesIO(value if isinstance(value, bytes) else json.dumps(value).encode())
+        stream.status = status
+        self.conn.getresponse.return_value = stream
+
+    def req(self, action, **values):
+        values.setdefault("expectedProvider", self.lab.provider)
+        return self.lab.dispatch(action, dict(id=self.bid, **values))
+
+    def change(self, mode, action="select", **values):
+        return self.lab.dispatch("provider", dict(provider=mode, action=action,
+                                                  expectedProvider=self.lab.provider, **values))
+
+    def connect(self):
+        self.change("api")
+        self.reply(dict(data=[dict(id="gpt-4.1-mini")]))
+        return self.change("api", "connect", key="dummy-personal-key")
+
+    def send(self, text):
+        self.req("send", revision=self.req("book")["revision"], topic=self.tid, text=text)
+        for _ in range(200):
+            topic = self.req("book")["topics"][0]
+            if not topic["busy"]:
+                self.assertEqual(topic["messages"][-1]["status"], "done")
+                return topic
+            time.sleep(.01)
+        self.fail("timeout")
+
+    def test_switch_and_resume(self):
+        first = self.send("最初の質問")
+        self.assertTrue(first["session"])
+        self.connect()
+        self.req("update", topic=self.tid, model="gpt-4.1-mini", effort="auto")
+        self.reply(events(completed("春です")))
+        current = self.send("次の質問")
+        self.assertIsNone(current["session"])
+        _, _, body, headers = self.conn.request.call_args.args
+        self.assertEqual(headers["Authorization"], "Bearer dummy-personal-key")
+        payload = body.decode()
+        self.assertNotIn(first["session"], payload)
+        self.assertIn("最初の質問", payload)
+        self.assertEqual(current["messages"][-1]["provider"], "api")
+        self.change("chatgpt")
+        self.change("chatgpt", "login", profile="")
+        self.oauth.start.assert_called_once_with("")
+        self.oauth.status.return_value = dict(connected=True, pending=False)
+        self.reply(dict(models=[dict(visibility="list",slug="gpt-4.1-mini")]))
+        self.change("chatgpt", "refresh")
+        self.reply(events(completed("桜です")))
+        self.send("どんな花？")
+        _, _, body, headers = self.conn.request.call_args.args
+        self.assertEqual(headers["Authorization"], "Bearer dummy-plan-token")
+        self.assertIn("春です", body.decode())
+        self.change("chatgpt", "logout")
+        self.oauth.logout.assert_called_once()
+        self.change("codex")
+        self.req("update", topic=self.tid, model="検証用A", effort="low")
+        last = self.send("続けて")
+        self.assertNotEqual(last["session"], first["session"])
+        self.assertIn("桜です", self.manager._clients["codex"].calls[-1][0])
+
+    def test_separate_settings_and_no_key_on_disk(self):
+        state = self.connect()
+        self.assertTrue(state["ai"])
+        self.assertNotIn("dummy-personal-key", str(state))
+        self.req("setGeneration", scope="generation", model="gpt-4.1-mini", effort="auto")
+        self.assertNotIn("model", self.change("codex")["generation"])
+        self.assertEqual(self.change("api")["generation"]["model"], "gpt-4.1-mini")
+        reopened = Providers(self.home, codex=Fake)
+        self.assertEqual(reopened.mode, "api")
+        self.assertFalse(reopened.connection()["connected"])
+        self.assertEqual(reopened.models, [])
+        for file in self.home.rglob("*"):
+            if file.is_file():
+                self.assertNotIn(b"dummy-personal-key", file.read_bytes())
+        self.assertFalse(self.change("api", "logout")["ai"])
+
+    def test_bad_key_and_stale_tab(self):
+        self.change("api")
+        self.reply(b"dummy-personal-key", 401)
+        with self.assertRaisesRegex(ValueError, "API キー"):
+            self.change("api","connect",key="dummy-personal-key")
+        self.assertFalse(self.manager.connection()["connected"])
+        with self.assertRaisesRegex(ValueError,"別の画面"):
+            self.req("add",title="古いタブ",expectedProvider="codex")
+        with self.assertRaisesRegex(ValueError,"別の画面"):
+            self.lab.dispatch("add",dict(id=self.bid,title="旧バージョン"))
+        with self.assertRaisesRegex(ValueError,"Codex CLI"):
+            self.req("verifyChat")
+        self.assertEqual(self.conn.request.call_count,1)
+        self.assertEqual(self.lab.provider,"api")
+        self.assertFalse(self.lab.status()["ai"])
+
+    def test_pending_and_busy(self):
+        self.change("chatgpt")
+        self.oauth.status.return_value = dict(connected=False,pending=True)
+        with self.assertRaisesRegex(ValueError, "ログイン"):
+            self.change("api")
+        self.oauth.status.return_value = dict(connected=False,pending=False)
+        self.lab.pending = 1
+        with self.assertRaisesRegex(ValueError, "AI 処理中"):
+            self.change("api")
+        self.lab.pending = 0
+        self.lab.jobs[("id","topic")] = Mock()
+        with self.assertRaisesRegex(ValueError, "AI 処理中"):
+            self.change("api")
+
+    def test_long_history_preserved_locally(self):
+        self.connect()
+        book = self.req("book")
+        topic = book["topics"][0]
+        topic.update(model="gpt-4.1-mini",effort="auto")
+        for i in range(52):
+            for role, text in [("user",f"第{i}問"), ("assistant","答"*2000)]:
+                topic["messages"].append(make_message(role,text))
+        self.lab.store.save_topics(self.bid,book["topics"])
+        self.reply(events(completed("続き")))
+        final = self.send("追加の質問")
+        prompt = json.loads(self.conn.request.call_args.args[2])["input"][0]["content"][0]["text"]
+        self.assertLessEqual(len(prompt),100000)
+        self.assertNotIn("第0問",prompt)
+        self.assertIn("第51問",prompt)
+        self.assertIn("件を参照",final["messages"][-1]["text"])
+        self.assertEqual(final["messages"][0]["text"],"第0問")
+        self.assertEqual(len(final["messages"]),106)

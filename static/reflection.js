@@ -64,7 +64,7 @@ export function setupReflection(api,changed) {
     impression.value = book.reflection?.impression || ''
     $('reflectionBook').textContent = book.title
     $('reflectionHint').textContent = ai ?
-      'AIと振り返る場合は、評価・感想、資料名、登録本文、読書メモ、考察、非表示を含む全議題の対話ログ、添付から抽出したテキストをCodexに送ります。長文は抜粋します。Web確認では検索語も外部に送ります。' :
+      'AIと振り返る場合は、評価・感想、資料名、登録本文、読書メモ、考察、非表示を含む全議題の対話ログ、添付から抽出したテキストを選択中のAIに送ります。長文は抜粋します。Web確認では検索語も外部に送ります。' :
       'AI未接続でも評価と感想を保存できます。'
     analyze.disabled = !ai
     $('webCheckLabel').hidden = !ai

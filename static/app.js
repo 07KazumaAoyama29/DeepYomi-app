@@ -2,6 +2,7 @@ import {renderAnswer} from './render.js'
 import {setupPreview} from './preview.js'
 import {setupReflection,readingState} from './reflection.js'
 import {insertHeading,dialogueLog,locationOf,relocate} from './notes.js'
+import {setupProviders} from './providers.js'
 
 const $ = id => document.getElementById(id)
 for (const pane of ['chat','note']) {
@@ -71,7 +72,7 @@ async function api(action, data = {}) {
   try {
     const response = await fetch('/api/' + action, {
       method:'POST', headers:{'Content-Type':'application/json','X-ReadingLab':'1'},
-      body:JSON.stringify(data)
+      body:JSON.stringify(action === 'status' ? data : {...data,expectedProvider:config?.provider})
     })
     result = await response.json()
     if (response.ok && !result.error) return result
@@ -139,6 +140,7 @@ theme.onchange = () => {
 }
 function show(id) {
   hideTip()
+  if (page === 'setup' && id !== page) $('apiKey').value = ''
   page = id
   for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== page
   $('home').classList.toggle('on', page === 'library')
@@ -163,19 +165,20 @@ function ratioExample() {
   const memo = Math.round(total * Number($('genRatio').value) / 100)
   asText('ratioExample', total+'件生成する場合の例　読書メモからの問い '+memo+'件 ／ AIからの新しい視点 '+(total-memo)+'件')
 }
+const modelOption = m => [m.id,m.name || m.id]
+const defaultLabel = () => config.provider === 'api' ? 'OpenAI APIの既定値' :
+  config.provider === 'chatgpt' ? 'ChatGPTの既定値' : 'Codexの既定値'
 function generationOptions() {
   $('genGear').disabled = !config.ai
-  $('aiPanel').hidden = !!config.ai
   $('reviewSettings').hidden = !config.ai
   $('reflectionGear').disabled = !config.ai
   $('generationActions').hidden = !config.ai
-  $('connectionCheck').hidden = !!config.ai
   if (!config.ai) return
   const pref = config.generation
   resetGeneration()
   $('reviewEnabled').checked = pref?.review ?? true
   const review = config.models.find(m=>m.id === (pref?.reviewModel || 'gpt-6.3-astra')) || config.models[0]
-  choices($('reviewModel'),config.models.map(m=>[m.id,m.id]),review.id)
+  choices($('reviewModel'),config.models.map(modelOption),review.id)
   reviewOptions(pref?.reviewEffort)
   asText('reviewStatus',pref === null || (pref?.reviewModel && (review.id !== pref.reviewModel || !review.efforts.includes(pref.reviewEffort))) ?
     '保存した判定設定が利用できません。再選択してください。' : '')
@@ -184,7 +187,7 @@ $('reflectionGear').onclick = () => {
   const pref = config.generation
   const saved = config.models.find(m=>m.id === pref?.reflectionModel)
   const first = config.models[0]
-  choices($('reflectionModel'),[['','Codexの既定値（'+first.id+'）'],...config.models.map(m=>[m.id,m.id])],saved?.id || '')
+  choices($('reflectionModel'),[['',defaultLabel()+'（'+(first.name || first.id)+'）'],...config.models.map(modelOption)],saved?.id || '')
   reflectionEfforts(pref?.reflectionEffort)
   const unavailable = pref?.reflectionModel ? !saved?.efforts.includes(pref.reflectionEffort) :
     pref?.reflectionEffort && !first.efforts.includes(pref.reflectionEffort)
@@ -228,7 +231,7 @@ function resetGeneration() {
   $('genRatio').value = String(pref?.memoPercent ?? 50)
   ratioExample()
   const model = config.models.find(m => m.id === pref?.model)
-  choices($('genModel'),[['','Codex の既定値'],...config.models.map(m=>[m.id,m.id])],model?.id || '')
+  choices($('genModel'),[['',defaultLabel()],...config.models.map(modelOption)],model?.id || '')
   generationEfforts(pref?.effort)
   if (pref === null || (pref?.model && !model?.efforts.includes(pref.effort)))
     asText('generationStatus','保存した設定が利用できません。再選択して保存してください。')
@@ -287,36 +290,39 @@ $('saveReview').onclick = async () => {
     asText('reviewStatus','判定設定を保存しました。')
   } finally { $('saveReview').disabled = false }
 }
-function configure(data) {
+const renderProvider = setupProviders(api, refreshConnection)
+function refreshConnection(data) {
   config = data
   generationOptions()
+  renderProvider(data)
+  asText('aiInfo', config.notice)
+  $('light').classList.toggle('ready',config.ai)
+}
+function configure(data) {
+  refreshConnection(data)
   const ready = !!config.path && !config.errorMessage
   for (const b of document.querySelectorAll('[data-go]')) b.disabled = !ready
   $('firstSetup').hidden = ready
   $('legacyFolders').hidden = !ready || !config.books.some(item=>item.legacyFolder)
   $('path').value = config.path || ''
   asText('setupError', config.errorMessage)
-  asText('aiInfo', config.notice)
-  asText('checkStatus','')
-  $('light').classList.toggle('ready',config.ai)
   if (ready) library()
   else show('setup')
 }
 $('verifyChat').onclick = async () => {
   const button = $('verifyChat')
-  button.disabled = true
+  button.disabled = $('provider').disabled = true
   asText('checkStatus','ダミー資料で接続を確認中です。数分かかる場合があります。')
   try {
     const result = await api('verifyChat')
     Object.assign(config,result,{ai:true})
-    generationOptions()
-    $('light').classList.toggle('ready',true)
+    refreshConnection(config)
     alertUser('接続を確認しました。')
     asText('aiInfo',result.notice)
     asText('checkStatus','接続を確認しました。')
   } catch (error) {
     asText('checkStatus',error.message)
-  } finally { button.disabled = false }
+  } finally { button.disabled = $('provider').disabled = false }
 }
 async function start() {
   writing.readOnly = true
@@ -1188,7 +1194,7 @@ function topicControls() {
   choices($('jump'), options.map(q => [q.id,q.title]),selected)
   choices($('ref'), [['','指定なし'],...options.filter(q => q !== t && q.messages.length).map(q => [q.id,q.title])],draft().ref)
   choices($('status'), states.filter(s => s !== '未着手' || t.state === s).map(s => [s,s]),t.state)
-  const models = config.models.map(m => [m.id,m.id])
+  const models = config.models.map(modelOption)
   const model = config.models.find(m => m.id === t.model)
   if (!model) models.unshift(['',config.ai ? 'モデルを選択' : '未接続'])
   choices($('model'),models,model?.id || '')
@@ -1313,7 +1319,7 @@ async function send(retry) {
     if (target !== book) return
     const response = await api('send',{id:target.id,topic:id,revision:target.revision,retry,
       skill:current.skill || '',style,
-      text:retry ? '' : current.text,files,fresh:current.fresh,ref:current.ref || undefined,material:!!current.material})
+      text:retry ? '' : current.text,files,fresh:!$('codexSession').hidden && current.fresh,ref:current.ref || undefined,material:!!current.material})
     if (!retry) Object.assign(current,{text:'',files:[],skill:''})
     current.fresh = false
     current.material = true

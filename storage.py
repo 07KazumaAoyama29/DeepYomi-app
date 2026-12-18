@@ -246,6 +246,7 @@ def _current(folder):
 class Store:
     def __init__(self, config: Path):
         self.config = Path(config)
+        self.generation_provider = "codex"
         self.path = ""
         self._identity = ""
         self._config_error = False
@@ -261,8 +262,12 @@ class Store:
             except (KeyError, TypeError, ValueError, OSError):
                 self._config_error = True
 
+    def _generation_path(self):
+        suffix = "" if self.generation_provider == "codex" else "-" + self.generation_provider
+        return self.config.with_name("generation" + suffix + ".json")
+
     def generation_settings(self):
-        path = self.config.with_name("generation.json")
+        path = self._generation_path()
         if not path.exists():
             return {}
         value = _load_json(path)
@@ -282,7 +287,7 @@ class Store:
 
     def save_generation_settings(self, settings):
         self.config.parent.mkdir(parents=True, exist_ok=True)
-        _write_json(self.config.with_name("generation.json"), settings)
+        _write_json(self._generation_path(), settings)
 
     def configure(self, path: str):
         selected = _location(path)

@@ -4,7 +4,7 @@ cd /d "%~dp0"
 if exist ".venv\Scripts\python.exe" goto install
 set "RUNTIME=%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"
 if not exist "%RUNTIME%" goto create
-"%RUNTIME%" -c "import sys,PIL,pypdf; assert sys.version_info >= (3,12)" 2>nul
+"%RUNTIME%" -c "import sys,PIL,pypdf,jwt,cryptography,keyring,jsonschema; assert sys.version_info >= (3,12)" 2>nul
 if not errorlevel 1 goto ready
 :create
 python -c "import sys; assert sys.version_info >= (3,12)" 2>nul
@@ -18,4 +18,4 @@ if errorlevel 1 exit /b 1
 ".venv\Scripts\python.exe" -m pip install -r requirements.txt
 if errorlevel 1 exit /b 1
 :ready
-echo Ready. Run DeepYomi.cmd chat to check Codex, then DeepYomi.cmd to start.
+echo Ready. Run DeepYomi.cmd and select an AI connection in settings.

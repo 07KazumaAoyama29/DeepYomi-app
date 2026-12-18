@@ -90,6 +90,12 @@ button:is(.primary,.on):hover:not(:disabled){background:#efe3ce;border-color:#ef
 #reflectionGear,#genGear{font-size:20px;line-height:1;padding:10px}
 #generationSettings .settingFields{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}
 #setup #checkStatus:not(:empty){display:block;margin-top:12px}
+#setup #provider,#setup #profile{width:auto;max-width:100%;margin-top:0}
+#setup #login{color:#fff;background:#111;border-color:#777;border-radius:22px;padding-inline:20px}
+#setup #login:hover:not(:disabled){background:#292929}
+#aiPanel a,#planUsage a,#welcomePlan a{color:inherit;text-underline-offset:3px}
+#planUsage,#apiUsage{margin-top:5px}
+#checkStatus{overflow-wrap:anywhere}
 .panel details{border-block:1px solid var(--line);padding-block:12px}
 details{margin:8px 0}
 summary{color:var(--accent)}

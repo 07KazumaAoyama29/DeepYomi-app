@@ -27,16 +27,16 @@
 <main>
   <section id="info" class="panel" hidden>
     <h1>AIとデータの扱い</h1>
-    <p>読書データはこの端末に保存します。AI機能を使うと、必要な情報が Codex 経由でクラウド処理されます。</p>
+    <p>読書データはこの端末に保存します。AI機能を使うと、選択中の接続方法で必要な情報をOpenAIに送ります。接続方法やアカウントを切り替えた後は、以前の対話も新しい接続先に送ることがあります。</p>
     <h2>接続状況</h2>
     <p id="aiInfo" class="notice"></p>
     <h2>AIに送る内容</h2>
-    <p>対話には個人とDeepYomiの指示を使います。Skillを選ぶと、そのSKILL.md全文も今回の発言と一緒にクラウドに送ります。秘密情報を含むものは選ばないでください。スクリプトや外部アプリは実行しません。</p>
+    <p>対話にはDeepYomiの指示を使います。Codex CLIでは個人の指示も送ります。Skillを選ぶと、そのSKILL.md全文も今回の発言と一緒にクラウドに送ります。秘密情報を含むものは選ばないでください。スクリプトや外部アプリは実行しません。</p>
     <p>議題の生成や採点には読書メモと問いを、派生する問いの提案には元の発言と周辺の会話を使います。対話では資料情報、メモ、議題一覧、発言、考察の内容を使います。</p>
     <p>関連議題の判定では、完了した議題のタイトルと会話テキスト、非表示を除く未着手の議題名を送ります。</p>
     <p>「保存してAIと振り返る」では評価・感想、作品名、登録した本文、読書メモ、考察、非表示を含む全議題の対話ログ、資料や対話の添付から抽出したテキストを送ります。長文は抜粋します。原論文のWeb確認を選んだ場合は、公開情報を探す検索語も外部に送られます。</p>
     <p>通常は本文や資料の添付、この議題の過去の添付も送ります。今回だけ除外するには歯車から「本文・添付を参照」をオフにします。今回の発言に添付したファイルはそのまま送ります。ライブラリの表紙は送りません。</p>
-    <p>Web検索を使うと検索語も外部に送られます。Codex側に対話の履歴が残る場合があります。</p>
+    <p>Web検索を使うと検索語も外部に送られます。Codex側に対話の履歴が残る場合があります。ChatGPTの直接接続とOpenAI APIは毎回この議題の確定済み履歴を送ります。送信上限に達すると古い発言を省略し、回答末尾に参照件数を表示します。</p>
     <h2>端末での保存</h2>
     <p>資料、会話、考察、過去版は指定したフォルダに保存します。OneDriveなどの同期フォルダを選んだ場合は、同期設定に応じてこれらのデータもクラウドに保存されます。</p>
     <button id="infoBack">← 元の画面に戻る</button>
@@ -44,10 +44,37 @@
   <section id="setup" hidden>
     <div class="row"><h1>設定</h1><button id="firstSetup" class="end" hidden>データの保存先を設定 ↓</button></div>
     <div class="panel" id="aiPanel" hidden>
-      <h2>AI接続</h2>
+      <div class="row">
+        <h2>AI接続</h2>
+        <select id="provider" class="end" aria-label="AIの接続方法">
+          <option value="codex">Codex CLI</option>
+          <option value="chatgpt">ChatGPT</option>
+          <option value="api">OpenAI API</option>
+        </select>
+      </div>
+      <p>切り替えた後のAI利用時に、以前の対話も新しい接続先に送ることがあります。</p>
       <div id="connectionCheck" hidden>
         <button type="button" id="verifyChat">AIチャットの接続を確認</button>
         <p>ダミー資料で対話の再開と読み書きの制限を確認します。ChatGPT の利用枠を使います。</p>
+      </div>
+      <div id="chatgptPanel" hidden>
+        <p>対象のChatGPTプランの利用枠やクレジットを使います。<a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">利用状況を管理</a></p>
+        <div class="row" id="loginActions">
+          <select id="profile" aria-label="ChatGPTアカウント"></select>
+          <button type="button" id="login">Continue with ChatGPT</button>
+        </div>
+        <button type="button" id="cancelLogin" hidden>ログインを中止</button>
+      </div>
+      <div id="apiPanel" hidden>
+        <p>ChatGPTプランとは別にAPI利用料が発生します。手動追加時の採点、関連議題の自動判定、Web検索も課金対象になり得ます。キーは起動中のみ保持し、再起動後は再入力が必要です。</p>
+        <div id="apiCredentials" class="row">
+          <label class="grow">OpenAI APIキー<input id="apiKey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+          <button class="primary" id="connectApi" type="button">接続</button>
+        </div>
+      </div>
+      <div class="row" id="providerActions" hidden>
+        <button type="button" id="refreshModels">モデルを更新</button>
+        <button type="button" id="disconnect">ログアウト</button>
       </div>
       <small id="checkStatus" role="status"></small>
     </div>
@@ -176,6 +203,8 @@
           <textarea id="msg" rows="2" placeholder="考えや疑問を書く" aria-label="発言"></textarea>
           <button class="primary" id="send" title="Ctrl + Enter">送信</button><button id="stop" hidden>停止</button>
         </div>
+        <small id="planUsage" hidden>ChatGPTプランを使用中 · <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">利用状況を管理</a></small>
+        <small id="apiUsage" hidden>OpenAI API · 従量課金</small>
         <div class="row controls">
           <label>モデル <select id="model"></select></label><label>Thinking <select id="effort"></select></label>
           <select id="skill" aria-label="今回のSkill" title="選んだSKILL.md全文を今回の発言と一緒にAIへ送ります。外部操作は行いません。"></select>
@@ -190,8 +219,10 @@
               <label><input id="material" type="checkbox" checked> 本文・添付を参照</label>
               <p>登録した本文・資料の添付と、この議題の過去の添付をAIに送ります。オフにしても今回追加したファイルは送ります。次の送信後にオンに戻ります。</p>
             </div>
-            <label><input id="fresh" type="checkbox"> 新規セッションで続ける</label>
-            <p>通常はオフ。以前の対話を再開できないときに、この議題の確定済みの会話を新しいCodexセッションに渡します。履歴は残ります。</p>
+            <div id="codexSession">
+              <label><input id="fresh" type="checkbox"> 新規セッションで続ける</label>
+              <p>通常はオフ。以前の対話を再開できないときに、この議題の確定済みの会話を新しいCodexセッションに渡します。履歴は残ります。</p>
+            </div>
             <div class="row"><button id="closeOptions" class="primary end">閉じる</button></div>
           </dialog>
         </div>
@@ -264,5 +295,10 @@
 </dialog>
 <dialog id="modal"><div id="modalBody"></div><div id="modalError" role="alert" class="error"></div><div id="actions" class="row"></div></dialog>
 <div id="toast" role="alert" hidden></div>
+<dialog id="welcomePlan" aria-labelledby="welcomeTitle">
+  <h2 id="welcomeTitle">ChatGPTプランに接続しました</h2>
+  <p>DeepYomiでのAI利用には、ChatGPTプランの利用枠やクレジットを使います。<a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">ChatGPTの設定</a>で利用状況を管理できます。</p>
+  <button class="primary" type="button" id="dismissPlan">確認しました</button>
+</dialog>
 </body>
 </html>

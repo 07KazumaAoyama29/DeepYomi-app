@@ -40,7 +40,7 @@ const topics = ['A','B'].map((id,i)=>({id,title:id+'の問い',origin:i?'ai':'se
   model:'test',effort:'low',state:'未着手',busy:false,messages:[]}))
 Object.assign(topics[0],{rationale:'生成理由',focus:'考える目的',evidence:'引用'})
 const b = {id:'dummy',title:'検証',memo:'メモ全文',output:'',revision:0,attachments:[],topics}
-const status = {books:[b],path:'dummy',models:[{id:'test',default:'low',efforts:['low','high']}],ai:true}
+const status = {books:[b],path:'dummy',models:[{id:'test',default:'low',efforts:['low','high']}],ai:true,provider:'codex'}
 const calls=[]
 let fail=false,copy=''
 Object.defineProperty(global.navigator,'clipboard',{value:{writeText:text=>{copy=text}}})
@@ -430,6 +430,61 @@ topics[0].busy=false
 await nextPoll()
 assert.notEqual(cards.children[0],focusedCard)
 global.setTimeout=realTimer
+// Verify provider state transitions with dummy credentials and a simulated login.
+const originalFetch = global.fetch, changes = []
+let pollLogin
+global.setTimeout = (fn,ms,...args) => ms===1200 ? (pollLogin=fn,0) : realTimer(fn,ms,...args)
+let state = structuredClone(status)
+const providerModels = [{...status.models[0],name:'Test Model'}]
+global.fetch = async (url,init) => {
+  if (url === '/api/status') {
+    state.connection = {connected:true,profile:'dummy-profile',account:'Dummy'}
+  } else if (url === '/api/provider') {
+    const data = JSON.parse(init.body)
+    changes.push(data)
+    if (data.action==='connect') assert.equal(elements.apiKey.value,'')
+    const pending = data.action==='login'
+    const ai = data.action==='connect' || data.action==='refresh' || data.provider==='codex'
+    state = {...state,provider:data.provider,ai,models:ai ? providerModels : [],
+      connection:{pending,connected:ai,profile:'dummy-profile',profiles:[{id:'dummy-profile',label:'Demo'}]}}
+  } else return originalFetch(url,init)
+  return {ok:true,json:async()=>structuredClone(state)}
+}
+const {provider,apiKey,connectApi,disconnect,login,cancelLogin,planUsage,welcomePlan} = elements
+await elements.settings.onclick()
+provider.value='api'
+await provider.onchange()
+assert.deepEqual(changes.at(-1),{provider:'api',action:'select',expectedProvider:'codex'})
+assert(elements.codexSession.hidden && !elements.apiCredentials.hidden)
+apiKey.value='dummy-key'
+await connectApi.onclick()
+assert.deepEqual(changes.at(-1),{provider:'api',action:'connect',key:'dummy-key',expectedProvider:'api'})
+assert.equal(apiKey.value,'')
+assert(elements.apiCredentials.hidden && !elements.apiUsage.hidden)
+assert.equal(elements.reviewModel.children[0].text,'Test Model')
+await disconnect.onclick()
+assert.equal(elements.apiUsage.hidden,true)
+provider.value='chatgpt'
+await provider.onchange()
+await login.onclick()
+assert.equal(changes.at(-1).profile,'dummy-profile')
+assert(provider.disabled && !cancelLogin.hidden)
+await cancelLogin.onclick()
+assert(!provider.disabled && cancelLogin.hidden)
+elements.profile.value=''
+await login.onclick()
+assert.equal(changes.at(-1).profile,'')
+await pollLogin()
+assert(welcomePlan.open && !planUsage.hidden && !provider.disabled)
+assert.equal(changes.at(-1).action,'refresh')
+elements.dismissPlan.onclick()
+await disconnect.onclick()
+assert(planUsage.hidden)
+provider.value='codex'
+await provider.onchange()
+assert.equal(elements.codexSession.hidden,false)
+global.fetch = originalFetch
+global.setTimeout = realTimer
 status.books.push({title:'破損資料',folderName:'dummy',loadError:'topics.json エラー'})
 await elements.home.onclick()
 assert.equal(shelf.children.at(-1).children[2].textContent,'topics.json エラー')
