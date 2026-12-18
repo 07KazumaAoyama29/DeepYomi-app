@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DeepYomi｜Windows 版の ZIP を確認</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #17191b; color: #f8f4ea; font: 16px/1.75 "Yu Gothic UI", Meiryo, sans-serif }
+    main { max-width: 660px; padding: 32px 24px; margin: auto }
+    header { display: flex; align-items: center; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid #494843 }
+    header strong { font: bold 25px Georgia, serif }
+    header span { margin-left: auto; font-size: 14px; color: #ebc885 }
+    h1 { font: bold 27px/1.5 "Yu Mincho", serif; margin: 30px 0 8px }
+    p { margin: 0 0 15px }
+    #drop { margin: 22px 0 16px; padding: 28px 15px; text-align: center; border: 2px dashed #9a8868; background: #222427; border-radius: 14px }
+    #drop.over { border-color: #fbe2ab; background: #38342e }
+    button { display: block; margin: 0 auto 12px; border: none; border-radius: 8px; padding: 12px 30px; background: #f3d499; color: #282217; font: inherit; font-weight: bold; cursor: pointer }
+    button:hover { background: #ffe8b8 }
+    :focus-visible { outline: 3px solid #91decf; outline-offset: 4px }
+    small, details, footer { font-size: 14px; color: #c6c8c9 }
+    #result { background: #25282c; padding: 16px 20px; margin-bottom: 20px; border-left: 4px solid #9099a1; overflow-wrap: anywhere }
+    #result:empty { display: none }
+    #result strong { display: block; font-size: 19px }
+    #result[data-state="ok"] { border-color: #92e8c4 }
+    [data-state="ok"] strong { color: #92e8c4 }
+    #result[data-state="error"] { border-color: #ffac97 }
+    [data-state="error"] strong { color: #ffac97 }
+    summary { cursor: pointer; color: #f0d29a }
+    code { display: block; font-size: 14px; overflow-wrap: anywhere; user-select: all; margin: 5px 0 }
+    footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid #494843 }
+    @media(max-width: 480px) { main { padding: 20px 16px } h1 { font-size: 22px } header span { font-size: 12px } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="#ebc885" stroke-width="1.7" stroke-linejoin="round">
+      <path d="M16 9Q10 5 2 6V25Q10 24 16 28Q22 24 30 25V6Q22 5 16 9V28M24 6V16L21 14L18 16V8"/>
+    </svg>
+    <strong>DeepYomi</strong><span>Windows x64</span>
+  </header>
+  <h1>展開する前に、ZIP を確認</h1>
+  <p>選んだファイルが v0.2.0-preview.1 の配布用 ZIP と一致するか、この端末だけで確認します。ファイルは外部に送信しません。</p>
+  <code>DeepYomi-Windows-x86_64.zip</code>
+  <div id="drop" hidden>
+    <input type="file" id="file" accept=".zip" hidden>
+    <button id="choose" type="button">ZIP を選ぶ</button>
+    <small>または、ここに ZIP を一つドロップ</small>
+  </div>
+  <noscript><p>このブラウザでは自動確認ができません。リリースノートの手動確認の手順を使ってください。</p></noscript>
+  <div id="result" role="status" aria-live="polite" aria-atomic="true"></div>
+  <details>
+    <summary>照合する SHA-256 を表示</summary>
+    <code id="expected">7ae8668519fd9b46ba0bb7519613a3dcc2efa891c477096057da59b8b589967f</code>
+  </details>
+  <footer>照合でわかるのはファイルの一致です。発行元や安全性は保証されません。信頼できる配布元から取得した ZIP と確認用 HTML を使ってください。</footer>
+</main>
+<script>
+  'use strict'
+  const expected = document.getElementById('expected').textContent.trim()
+  const expectedSize = 22822858
+  const drop = document.getElementById('drop')
+  const input = document.getElementById('file')
+  const result = document.getElementById('result')
+  let selection = 0
+
+  function show(state, heading, message, name) {
+    result.dataset.state = state
+    const title = document.createElement('strong')
+    title.textContent = heading
+    result.replaceChildren(title)
+    if (name) {
+      const label = document.createElement('code')
+      label.textContent = name
+      result.append(label)
+    }
+    result.append(message)
+  }
+
+  async function check(files) {
+    const current = ++selection
+    if (files.length !== 1 || !/\.zip$/i.test(files[0].name)) {
+      show('error', '配布用 ZIP を一つ選んでください', '展開前の ZIP を選びます。.sha256 ファイルは不要です。')
+      return
+    }
+    const file = files[0]
+    const mismatch = () => show('error', '一致しません', '展開・起動せず、バージョンと配布元を確認して ZIP を取得し直してください。', file.name)
+    if (file.size !== expectedSize) return mismatch()
+    show('busy', '確認中…', '', file.name)
+    try {
+      const bytes = await file.arrayBuffer()
+      const hash = await crypto.subtle.digest('SHA-256', bytes)
+      if (current !== selection) return
+      const actual = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('')
+      if (actual !== expected) return mismatch()
+      show('ok', '一致しました', 'ZIP を右クリックして「すべて展開」を選び、展開先の DeepYomi フォルダで DeepYomi.exe を開きます。', file.name)
+    } catch {
+      if (current === selection) show('error', '確認できませんでした', 'ZIP を選び直すか、リリースノートの手動確認の手順を使ってください。', file.name)
+    }
+  }
+
+  document.getElementById('choose').onclick = () => {
+    selection++
+    result.replaceChildren()
+    input.value = ''
+    input.click()
+  }
+  input.onchange = () => check(input.files)
+  document.ondragover = e => e.preventDefault()
+  document.ondrop = e => e.preventDefault()
+  drop.ondragover = () => drop.classList.add('over')
+  drop.ondragleave = () => drop.classList.remove('over')
+  drop.ondrop = e => {
+    e.preventDefault()
+    drop.classList.remove('over')
+    check(e.dataTransfer.files)
+  }
+  drop.hidden = false
+</script>
+</body>
+</html>

@@ -18,13 +18,13 @@
 
 ## はじめに
 
-先行配布の対象は Windows x86_64 です。Windows 11 と Ubuntu 24.04（WSL、x86_64）で保存・再起動を確認しています。Windows 同梱版では [ChatGPT 公式 OAuth で読書から振り返りまで](phase6-windows.md) と [Windows 先行版の長文・PDF・画像・検索](phase8-windows.md) を確認しました。Mac 実機と API キーでの実通信は未確認です。一般公開前の未署名ビルドです。
+先行配布の対象は Windows x86_64 です。Windows 11 と Ubuntu 24.04（WSL、x86_64）で保存・再起動を確認しています。Windows 同梱版では [ChatGPT 公式 OAuth で読書から振り返りまで](phase6-windows.md) と [Windows 先行版の長文・PDF・画像・検索](phase8-windows.md) を確認しました。Mac 実機と API キーでの実通信は未確認です。[別の Windows PC での初回起動と Codex CLI の対話](phase11-windows.md) も確認しました。一般公開前の未署名ビルドです。
 
 Windows 同梱版を使う前に [Windows 版の追加条件と起動手順](../START.md) を確認してください。追加条件の対象は Python に含まれる Microsoft のコードです。
 
 ### Python 同梱版を使う場合
 
-アーカイブをフォルダごと展開します。実行ファイルと `_internal` は一緒に置いてください。Python・Node.js のインストールは不要です。同梱の [START.md](../START.md) も参照してください。
+Windows 先行版は、まず [ZIP の確認](windows-preview.md#zip-の確認) に従って照合してください。アーカイブをフォルダごと展開します。実行ファイルと `_internal` は一緒に置いてください。Python・Node.js のインストールは不要です。同梱の [START.md](../START.md) も参照してください。
 
 | OS | 起動方法 |
 |---|---|

@@ -14,6 +14,14 @@ python -m venv .build-venv
 
 ZIP と同じ場所に `.zip.sha256` が生成されます。公開するバイナリに署名したり、同梱物を変えたりした場合は、最終 ZIP のハッシュを再計算してください。ハッシュの一致は作成者の署名を代替しません。
 
+先行版の ZIP を作り直した場合は、最終版を検証した後で `docs/DeepYomi-Check.html` の版番号、バイト数（`expectedSize`）、SHA-256（`id="expected"`）と [リリースノート](windows-preview.md) を更新します。HTML は ZIP の外に置きます。新しいフォルダに ZIP、同名の `.zip.sha256`、確認用 HTML の3点だけをコピーし、次のように照合します。フォルダ名は対象の版に合わせます。
+
+```powershell
+.\.build-venv\Scripts\python.exe -B tests/check_windows_preview.py dist/v0.2.0-preview.1
+```
+
+確認用 HTML もブラウザで開いて ZIP を選び、正しいファイルだけが「一致しました」と表示されることを確認します。
+
 Windows 先行版用の追加表記は `notices/` にあります。Python、cryptography、rpds-py を更新した場合、ビルド時に警告が表示されます。公開前に実際の依存物と照合し、表記と `build_release.py` の対象バージョンを更新してください。[配布候補の確認記録](phase10-windows.md) も参照してください。
 
 ## macOS・Linux
