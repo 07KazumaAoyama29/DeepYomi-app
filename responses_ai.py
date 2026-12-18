@@ -1,17 +1,12 @@
 """Stateless Responses API transport for ChatGPT plan and API-key connections."""
 import base64
-from contextlib import contextmanager
-from http.client import HTTPSConnection, HTTPException
 import json
 from pathlib import Path
 import re
-import socket
 import threading
-import time
 from urllib.parse import urlsplit
 
-import jsonschema
-
+from vendor_http import request, events, structured
 from ai_contract import RESELECT, Stopped
 
 
@@ -48,80 +43,6 @@ def _model(item, mode):
                 images="image" in item.get("input_modalities", ["text","image"]))
 
 
-def _http_error(status, mode):
-    if status == 401:
-        return "ChatGPT に再ログインしてください。" if mode == "chatgpt" else "OpenAI API キーを確認してください。"
-    if status == 429:
-        return ("ChatGPT の利用上限を確認してください。" if mode == "chatgpt" else
-                "OpenAI API の利用上限・残高を確認し、時間を置いて再試行してください。")
-    if status in (400, 403, 404, 422):
-        return f"OpenAI が要求を受け付けませんでした（{status}）。権限・モデル・Thinking・検索・入力の長さを確認してください。"
-    return f"OpenAI に接続できませんでした（{status}）。時間を置いて再試行してください。"
-
-
-def _watch(sock, stop, finished):
-    # Interrupt even a blocked read, with no polling of partial HTTPS records.
-    deadline = time.monotonic() + 300
-    while not finished.wait(.15):
-        if stop.is_set() or time.monotonic() >= deadline:
-            try:
-                sock.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-            return
-
-
-@contextmanager
-def _request(mode, token, body=None, stop=None):
-    secret = token()
-    if not secret or not secret.isascii() or not secret.isprintable():
-        raise ValueError("OpenAI の認証情報を確認してください。")
-    conn = HTTPSConnection("api.openai.com", timeout=15)
-    finished = threading.Event()
-    try:
-        conn.connect()
-        if stop is not None:
-            if stop.is_set():
-                raise Stopped()
-            conn.sock.settimeout(120)
-            threading.Thread(target=_watch, args=(conn.sock,stop,finished), daemon=True).start()
-        headers = {"Authorization": "Bearer " + secret}
-        if body is None:
-            conn.request("GET", "/v1/models", headers=headers)
-        else:
-            headers.update({"Content-Type": "application/json", "Accept": "text/event-stream"})
-            conn.request("POST", "/v1/responses", json.dumps(body,ensure_ascii=False).encode(), headers)
-        # http.client never follows redirects, even for credential-bearing GETs.
-        with conn.getresponse() as response:
-            if response.status != 200:
-                raise ValueError(_http_error(response.status,mode))
-            yield response
-    except (OSError, HTTPException, UnicodeError):
-        raise ValueError("OpenAI との通信が中断しました。接続を確認してください。") from None
-    except (json.JSONDecodeError, TypeError, KeyError, AttributeError):
-        raise ValueError(BAD_RESPONSE) from None
-    finally:
-        finished.set()
-        conn.close()
-        if stop is not None and stop.is_set():
-            raise Stopped()
-
-
-def _events(response, stop):
-    data = []
-    for line in response:
-        if stop.is_set():
-            raise Stopped()
-        if line.startswith(b"data:"):
-            data.append(line[5:].lstrip())
-        elif not line.strip() and data:
-            payload = b"".join(data).strip()
-            data.clear()
-            if payload == b"[DONE]":
-                return
-            yield json.loads(payload)
-
-
 def _cited_text(part):
     text = part["text"]
     inserts = {}
@@ -146,18 +67,9 @@ def _cited_text(part):
     return text
 
 
-def _structured(answer, schema):
-    try:
-        data = json.loads(answer)
-        jsonschema.Draft202012Validator(schema).validate(data)
-        return data
-    except (ValueError, jsonschema.ValidationError):
-        raise ValueError("AI の構造化出力を読み取れません。再試行してください。") from None
-
-
 def _stream(response, emit, stop):
     draft, searched = "", False
-    for event in _events(response, stop):
+    for event in events(response, stop):
         kind = event["type"]
         if kind == "response.output_text.delta":
             draft += event["delta"]
@@ -201,7 +113,7 @@ class ResponsesAI:
 
     def refresh(self):
         self.models = []
-        with _request(self.mode,self.token) as response:
+        with request(self.mode, self.token, "GET", "/v1/models") as response:
             items = json.load(response)["models" if self.mode == "chatgpt" else "data"]
             models = [m for item in items if (m := _model(item,self.mode))]
         if not models:
@@ -243,10 +155,10 @@ class ResponsesAI:
             body["text"] = dict(format=dict(type="json_schema", name="reading", strict=True, schema=schema))
         else:
             body["tools"] = [dict(type="web_search")]
-        with _request(self.mode,self.token,body,stop) as response:
+        with request(self.mode, self.token, "POST", "/v1/responses", body, stop) as response:
             answer, searched = _stream(response, emit, stop)
         if schema:
-            return _structured(answer, schema)
+            return structured(answer, schema)
         question = prompt.rsplit("今回の発言\n",1)[-1]
         if not searched and re.search(r"検索|調査|調べて|出典|裏付け|ファクトチェック|ウェブ|web\b|search\b|最新情報", question, re.I):
             answer += "\n\n※ Web 検索の実行は確認できません。"

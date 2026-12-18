@@ -31,7 +31,7 @@ function stars(id) {
   }
 }
 
-export function setupReflection(api,changed) {
+export function setupReflection(api,changed,canSearch) {
   const dialog = $('reflection'), work = stars('workStars'), experience = stars('experienceStars')
   const impression = $('impression'), status = $('reflectionStatus')
   const analyze = $('analyzeReflection'), save = $('saveReflection')
@@ -56,6 +56,16 @@ export function setupReflection(api,changed) {
       $('analysisBody').append(renderAnswer(r.analysis))
     }
   }
+  function updateSearch() {
+    const enabled = online && canSearch()
+    $('webCheckLabel').hidden = !online
+    $('checkPapers').disabled = busy || !enabled
+    if (!enabled) $('checkPapers').checked = false
+    $('reflectionHint').textContent = online ?
+      'AIと振り返る場合は、評価・感想、資料名、登録本文、読書メモ、考察、非表示を含む全議題の対話ログ、添付から抽出したテキストを選択中のAIに送ります。長文は抜粋します。'+
+      (enabled ? 'Web確認では検索語も外部に送ります。' : '選択中の接続先・モデルではWeb確認は使えません。') :
+      'AI未接続でも評価と感想を保存できます。'
+  }
   function open(target,ai) {
     book = target
     online = ai
@@ -63,12 +73,9 @@ export function setupReflection(api,changed) {
     experience.set(book.reflection?.experienceRating)
     impression.value = book.reflection?.impression || ''
     $('reflectionBook').textContent = book.title
-    $('reflectionHint').textContent = ai ?
-      'AIと振り返る場合は、評価・感想、資料名、登録本文、読書メモ、考察、非表示を含む全議題の対話ログ、添付から抽出したテキストを選択中のAIに送ります。長文は抜粋します。Web確認では検索語も外部に送ります。' :
-      'AI未接続でも評価と感想を保存できます。'
     analyze.disabled = !ai
-    $('webCheckLabel').hidden = !ai
     $('checkPapers').checked = false
+    updateSearch()
     status.textContent = ''
     showRecord()
     dialog.showModal()
@@ -84,7 +91,7 @@ export function setupReflection(api,changed) {
     impression.readOnly = save.disabled = $('closeReflection').disabled = value
     analyze.disabled = value || !online
     $('reflectionGear').disabled = value || !online
-    $('checkPapers').disabled = value || !online
+    updateSearch()
   }
   $('reflectionForm').onsubmit = async e => {
     e.preventDefault()
@@ -118,5 +125,5 @@ export function setupReflection(api,changed) {
       status.textContent = (saved ? '評価と感想は保存済みです。' : '') + err.message
     } finally { lock(false) }
   }
-  return {open,dirty}
+  return {open,dirty,updateSearch}
 }

@@ -1,6 +1,12 @@
 // Keep credentials out of browser storage, drafts and the application status.
 const $ = id => document.getElementById(id)
 const message = text => { $('checkStatus').textContent = text }
+const apiVendors = {
+  api: {name:'OpenAI API', vendor:'OpenAI', prefix:/^sk-(?:proj|svcacct)-/},
+  gemini: {name:'Gemini API', vendor:'Google', prefix:/^(?:AIza|AQ\.)/},
+  claude: {name:'Claude API', vendor:'Anthropic', prefix:/^sk-ant-/}
+}
+export const providerName = mode => apiVendors[mode]?.name || (mode === 'chatgpt' ? 'ChatGPT' : 'Codex')
 
 export function setupProviders(api, onUpdate) {
   let current, polling, generation = 0, busy = false
@@ -34,9 +40,15 @@ export function setupProviders(api, onUpdate) {
     $('aiPanel').hidden = false
     $('connectionCheck').hidden = !codex || data.ai
     $('chatgptPanel').hidden = !chat
-    $('apiPanel').hidden = mode !== 'api'
+    const target = apiVendors[mode]
+    $('apiPanel').hidden = !target
+    $('geminiNote').hidden = mode !== 'gemini'
+    $('claudeNote').hidden = mode !== 'claude'
+    $('apiKeyLabel').textContent = target ? target.name+'キー' : ''
+    $('apiBilling').textContent = target ? 'AIへの入力は '+target.vendor+' に送信します。APIの料金はチャットサービスの契約とは別です。' : ''
     $('planUsage').hidden = !chat || !data.ai
-    $('apiUsage').hidden = mode !== 'api' || !data.ai
+    $('apiUsage').hidden = !target || !data.ai
+    $('apiUsage').textContent = target ? target.name+' · '+(mode === 'gemini' ? 'API利用枠を使用' : '従量課金') : ''
     $('codexSession').hidden = !codex
     $('loginActions').hidden = !!(c.connected || c.pending)
     $('cancelLogin').hidden = !c.pending
@@ -112,7 +124,11 @@ export function setupProviders(api, onUpdate) {
   $('connectApi').onclick = () => {
     const key = $('apiKey').value.trim()
     $('apiKey').value = ''
+    const target = apiVendors[current.provider]
+    if (!target || panel.value !== current.provider) return message('接続先を選び直してください。')
     if (!key) return message('APIキーを入力してください。')
+    const other = Object.values(apiVendors).find(item=>item!==target && item.prefix.test(key))
+    if (other) return message(other.name+'のキーの可能性があるため送信していません。接続先とキーを確認してください。')
     return run('connect', {key})
   }
   $('apiKey').onkeydown = e => {

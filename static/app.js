@@ -2,7 +2,7 @@ import {renderAnswer} from './render.js'
 import {setupPreview} from './preview.js'
 import {setupReflection,readingState} from './reflection.js'
 import {insertHeading,dialogueLog,locationOf,relocate} from './notes.js'
-import {setupProviders} from './providers.js'
+import {setupProviders,providerName} from './providers.js'
 
 const $ = id => document.getElementById(id)
 for (const pane of ['chat','note']) {
@@ -166,8 +166,7 @@ function ratioExample() {
   asText('ratioExample', total+'件生成する場合の例　読書メモからの問い '+memo+'件 ／ AIからの新しい視点 '+(total-memo)+'件')
 }
 const modelOption = m => [m.id,m.name || m.id]
-const defaultLabel = () => config.provider === 'api' ? 'OpenAI APIの既定値' :
-  config.provider === 'chatgpt' ? 'ChatGPTの既定値' : 'Codexの既定値'
+const defaultLabel = () => providerName(config.provider)+'の既定値'
 function generationOptions() {
   $('genGear').disabled = !config.ai
   $('reviewSettings').hidden = !config.ai
@@ -216,6 +215,7 @@ $('saveReflectionSettings').onclick = async () => {
   try {
     const result = await api('setGeneration',{scope:'reflection',model:model.value,effort:effort.value})
     config.generation = result.generation
+    reflection.updateSearch()
     $('reflectionSettings').close()
     alertUser('次のAI振り返りから設定を適用します。')
   } catch(e) {
@@ -380,12 +380,17 @@ function cover(item) {
   image.src = '/cover/' + encodeURIComponent(item.id)
   return image
 }
+function reflectionSearch() {
+  const id = config.generation?.reflectionModel
+  const model = id ? config.models.find(m=>m.id===id) : config.models[0]
+  return config.provider !== 'gemini' && model?.search !== false
+}
 const reflection = setupReflection(api, updated => {
   const summary = config.books.find(x=>x.id === updated.id)
   if (summary) summary.reflection = updated.reflection
   if (page === 'library') library()
   else if (book === updated) asText('reflect','読書を振り返る')
-})
+},reflectionSearch)
 $('reflect').onclick = () => reflection.open(book,config.ai)
 async function downloadNotes(id) {
   // Static files can be newer than the running Python process.
@@ -1123,7 +1128,12 @@ function chatStyle() {
   return draft().style || prior || 'standard'
 }
 function styleHint() {
-  asText('styleHint',styles[chatStyle()][1]+' この議題の次の発言から適用し、送信時に記録します。')
+  const style = chatStyle()
+  const model = config.models.find(m=>m.id===active().model)
+  const hint = style !== 'verify' ? '' :
+    config.provider === 'gemini' || model?.search === false ? ' この接続ではWeb検索は使えません。' :
+    config.provider === 'claude' ? ' Web検索には追加料金がかかる場合があります。' : ''
+  asText('styleHint',styles[style][1]+hint+' この議題の次の発言から適用し、送信時に記録します。')
 }
 $('chatStyle').onchange = () => { draft().style = $('chatStyle').value; styleHint() }
 $('optionsButton').onclick = () => {

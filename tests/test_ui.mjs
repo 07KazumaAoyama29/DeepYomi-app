@@ -445,8 +445,15 @@ global.fetch = async (url,init) => {
     if (data.action==='connect') assert.equal(elements.apiKey.value,'')
     const pending = data.action==='login'
     const ai = data.action==='connect' || data.action==='refresh' || data.provider==='codex'
-    state = {...state,provider:data.provider,ai,models:ai ? providerModels : [],
+    const models = data.provider === 'claude' ? [...providerModels,
+      {...providerModels[0],id:'offline',name:'No Search',search:false}] : providerModels
+    state = {...state,provider:data.provider,ai,models:ai ? models : [],
       connection:{pending,connected:ai,profile:'dummy-profile',profiles:[{id:'dummy-profile',label:'Demo'}]}}
+  } else if (url === '/api/setGeneration' && state.provider === 'claude') {
+    const data = JSON.parse(init.body)
+    assert.equal(data.scope,'reflection')
+    assert.equal(data.expectedProvider,'claude')
+    state.generation = {reflectionModel:data.model,reflectionEffort:data.effort}
   } else return originalFetch(url,init)
   return {ok:true,json:async()=>structuredClone(state)}
 }
@@ -464,6 +471,55 @@ assert(elements.apiCredentials.hidden && !elements.apiUsage.hidden)
 assert.equal(elements.reviewModel.children[0].text,'Test Model')
 await disconnect.onclick()
 assert.equal(elements.apiUsage.hidden,true)
+for (const [mode,label,vendor,badKey] of [
+  ['gemini','Gemini API','Google','sk-ant-dummy'],
+  ['claude','Claude API','Anthropic','AIza-dummy']
+]) {
+  assert(html.includes('value="'+mode+'">'+label+'</option>'))
+  const previous = provider.value
+  apiKey.value='unfinished-dummy'
+  provider.value=mode
+  await provider.onchange()
+  assert.equal(apiKey.value,'')
+  assert.deepEqual(changes.at(-1),{provider:mode,action:'select',expectedProvider:previous})
+  assert.equal(elements.apiKeyLabel.textContent,label+'キー')
+  assert(elements.apiBilling.textContent.includes(vendor))
+  assert.equal(elements.geminiNote.hidden,mode!=='gemini')
+  assert.equal(elements.claudeNote.hidden,mode!=='claude')
+  assert(!elements.apiPanel.hidden && !elements.apiCredentials.hidden && elements.chatgptPanel.hidden)
+  for (const wrong of [badKey,'sk-proj-dummy']) {
+    apiKey.value=wrong
+    await connectApi.onclick()
+    assert.equal(apiKey.value,'')
+    assert.equal(changes.at(-1).action,'select')
+    assert.match(elements.checkStatus.textContent,/送信していません/)
+  }
+  apiKey.value='dummy-'+mode
+  await connectApi.onclick()
+  assert.deepEqual(changes.at(-1),{provider:mode,action:'connect',key:'dummy-'+mode,expectedProvider:mode})
+  assert.equal(apiKey.value,'')
+  assert(elements.apiCredentials.hidden && !elements.apiUsage.hidden)
+  assert(elements.apiUsage.textContent.includes(label))
+  assert.equal(elements.genModel.children[0].text,label+'の既定値')
+  await elements.refreshModels.onclick()
+  assert.deepEqual(changes.at(-1),{provider:mode,action:'refresh',expectedProvider:mode})
+  elements.reflect.onclick()
+  assert.equal(elements.checkPapers.disabled,mode==='gemini')
+  if (mode==='claude') {
+    elements.checkPapers.checked=true
+    elements.reflectionGear.onclick()
+    elements.reflectionModel.value='offline'
+    elements.reflectionModel.onchange()
+    await elements.saveReflectionSettings.onclick()
+    assert.equal(elements.checkPapers.disabled,true)
+    assert.equal(elements.checkPapers.checked,false)
+  }
+  assert.match(elements.reflectionHint.textContent,/Web確認は使えません/)
+  elements.closeReflection.onclick()
+  await disconnect.onclick()
+  assert.deepEqual(changes.at(-1),{provider:mode,action:'logout',expectedProvider:mode})
+  assert(elements.apiUsage.hidden && !elements.apiCredentials.hidden)
+}
 provider.value='chatgpt'
 await provider.onchange()
 await login.onclick()

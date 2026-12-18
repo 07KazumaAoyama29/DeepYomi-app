@@ -24,7 +24,7 @@ def completed(text, annotations=None):
 
 class ResponsesTests(unittest.TestCase):
     def setUp(self):
-        conn = patch("responses_ai.HTTPSConnection")
+        conn = patch("vendor_http.HTTPSConnection")
         self.https = conn.start()
         self.addCleanup(conn.stop)
         self.conn = self.https.return_value

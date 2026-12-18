@@ -27,7 +27,7 @@
 <main>
   <section id="info" class="panel" hidden>
     <h1>AIとデータの扱い</h1>
-    <p>読書データはこの端末に保存します。AI機能を使うと、選択中の接続方法で必要な情報をOpenAIに送ります。接続方法やアカウントを切り替えた後は、以前の対話も新しい接続先に送ることがあります。</p>
+    <p>読書データはこの端末に保存します。AI機能を使うと、Codex CLI・ChatGPT・OpenAI API は OpenAI、Gemini API は Google、Claude API は Anthropic に必要な情報を送ります。接続方法やアカウントを切り替えた後は、以前の対話も新しい接続先に送ることがあります。</p>
     <h2>接続状況</h2>
     <p id="aiInfo" class="notice"></p>
     <h2>AIに送る内容</h2>
@@ -36,7 +36,7 @@
     <p>関連議題の判定では、完了した議題のタイトルと会話テキスト、非表示を除く未着手の議題名を送ります。</p>
     <p>「保存してAIと振り返る」では評価・感想、作品名、登録した本文、読書メモ、考察、非表示を含む全議題の対話ログ、資料や対話の添付から抽出したテキストを送ります。長文は抜粋します。原論文のWeb確認を選んだ場合は、公開情報を探す検索語も外部に送られます。</p>
     <p>通常は本文や資料の添付、この議題の過去の添付も送ります。今回だけ除外するには歯車から「本文・添付を参照」をオフにします。今回の発言に添付したファイルはそのまま送ります。ライブラリの表紙は送りません。</p>
-    <p>Web検索を使うと検索語も外部に送られます。Codex側に対話の履歴が残る場合があります。ChatGPTの直接接続とOpenAI APIは毎回この議題の確定済み履歴を送ります。送信上限に達すると古い発言を省略し、回答末尾に参照件数を表示します。</p>
+    <p>Web検索を使うと検索語も外部に送られます。Codex側に対話の履歴が残る場合があります。ChatGPTの直接接続と各社のAPIは毎回この議題の確定済み履歴を送ります。送信上限に達すると古い発言を省略し、回答末尾に参照件数を表示します。</p>
     <h2>端末での保存</h2>
     <p>資料、会話、考察、過去版は指定したフォルダに保存します。OneDriveなどの同期フォルダを選んだ場合は、同期設定に応じてこれらのデータもクラウドに保存されます。</p>
     <button id="infoBack">← 元の画面に戻る</button>
@@ -50,6 +50,8 @@
           <option value="codex">Codex CLI</option>
           <option value="chatgpt">ChatGPT</option>
           <option value="api">OpenAI API</option>
+          <option value="gemini">Gemini API</option>
+          <option value="claude">Claude API</option>
         </select>
       </div>
       <p>切り替えた後のAI利用時に、以前の対話も新しい接続先に送ることがあります。</p>
@@ -66,9 +68,11 @@
         <button type="button" id="cancelLogin" hidden>ログインを中止</button>
       </div>
       <div id="apiPanel" hidden>
-        <p>ChatGPTプランとは別にAPI利用料が発生します。手動追加時の採点、関連議題の自動判定、Web検索も課金対象になり得ます。キーは起動中のみ保持し、再起動後は再入力が必要です。</p>
+        <p><span id="apiBilling"></span>手動追加時の採点や関連議題の自動判定にも利用料がかかる場合があります。接続先を切り替えても、各キーは解除するかサーバーを終了するまで保持します。</p>
+        <p id="geminiNote" hidden>Googleの<a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer">追加規約</a>により、18歳以上の方の業務・事業目的に限られます。無料枠には個人情報・機密情報を送らないでください。DeepYomiのGemini連携はWeb検索に未対応です。</p>
+        <p id="claudeNote" hidden>Web検索は対話の「調査・検証」と、振り返りのWeb確認を選んだ場合にのみ有効です。検索には追加料金がかかる場合があります。</p>
         <div id="apiCredentials" class="row">
-          <label class="grow">OpenAI APIキー<input id="apiKey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+          <label class="grow"><span id="apiKeyLabel"></span><input id="apiKey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
           <button class="primary" id="connectApi" type="button">接続</button>
         </div>
       </div>
@@ -204,7 +208,7 @@
           <button class="primary" id="send" title="Ctrl + Enter">送信</button><button id="stop" hidden>停止</button>
         </div>
         <small id="planUsage" hidden>ChatGPTプランを使用中 · <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">利用状況を管理</a></small>
-        <small id="apiUsage" hidden>OpenAI API · 従量課金</small>
+        <small id="apiUsage" hidden></small>
         <div class="row controls">
           <label>モデル <select id="model"></select></label><label>Thinking <select id="effort"></select></label>
           <select id="skill" aria-label="今回のSkill" title="選んだSKILL.md全文を今回の発言と一緒にAIへ送ります。外部操作は行いません。"></select>
