@@ -14,6 +14,8 @@ python -m venv .build-venv
 
 ZIP と同じ場所に `.zip.sha256` が生成されます。公開するバイナリに署名したり、同梱物を変えたりした場合は、最終 ZIP のハッシュを再計算してください。ハッシュの一致は作成者の署名を代替しません。
 
+Windows 先行版用の追加表記は `notices/` にあります。Python、cryptography、rpds-py を更新した場合、ビルド時に警告が表示されます。公開前に実際の依存物と照合し、表記と `build_release.py` の対象バージョンを更新してください。[配布候補の確認記録](phase10-windows.md) も参照してください。
+
 ## macOS・Linux
 
 Mac では `Build.command` を開きます。ターミナルからは両 OS とも次のコマンドを使えます。

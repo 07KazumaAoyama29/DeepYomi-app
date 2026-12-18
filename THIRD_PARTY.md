@@ -6,6 +6,7 @@ DeepYomi 本体のライセンスは同じフォルダの `LICENSE` に記載し
 
 - `licenses/Python.txt` に Python の配布元の表記、`licenses/<パッケージ名>/` にビルド環境から取得したライセンス、著作権表示などを収録します。
 - `licenses/build-packages.txt` はビルド環境の Python とパッケージのバージョン一覧です。ビルド専用のツールも含み、OS 由来の共有ライブラリは列挙していません。
+- Windows 先行版には `licenses/CPython-3.12.5.txt` と `licenses/Windows-Rust.txt` も収録します。前者は [Python 3.12.5 の文書](https://github.com/python/cpython/blob/v3.12.5/Doc/license.rst) の第三者ソフトウェアの表記と [Expat の追加表記](https://github.com/python/cpython/blob/v3.12.5/Modules/expat/COPYING) です。後者は cryptography と rpds-py に関連する Rust 依存物や OpenSSL の表記です。ソース版では `notices/` を参照してください。
 - HTTPS の検証に使う certifi の証明書バンドルは [Mozilla Public License 2.0](https://www.mozilla.org/en-US/MPL/2.0/) の対象です。ソースは [certifi のリリース履歴](https://pypi.org/project/certifi/#history) から、上記一覧の certifi と同じバージョンを選び、Download files の Source Distribution で取得できます。
 - [PyInstaller のライセンスと例外規定](https://pyinstaller.org/en/stable/license.html) および `licenses/pyinstaller/COPYING.txt` も参照してください。
 - Windows 版の Python に付属する Microsoft のコードには `licenses/Python.txt` の「Additional Conditions for this Windows binary build」が適用されます。再配布時には [Microsoft の再頒布条件](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files?view=msvc-170) を確認してください。Windows 10・11 では OS の [Universal CRT](https://learn.microsoft.com/en-us/cpp/windows/universal-crt-deployment?view=msvc-170) を利用します。

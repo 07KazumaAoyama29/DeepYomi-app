@@ -23,7 +23,10 @@ REVIEWED_BUILD_PATHS = {
     "f2151350525864528ac0664f461ea49444b787834f05a0c96f34fb3ac2690046",
     "a4293d463889c7d16c69908e36d32a3ee2c983cfe76eb24ff207bdf9a1a3d424",
 }
-EMAIL = re.compile(rb"(?i)[\w.+-]@(?!example\.(?:com|org|net)\b)[\w.-]+\.[a-z]{2,}\b")
+EMAIL = re.compile(rb"(?i)(?<![\w.+-])[\w.+-]+@(?!example\.(?:com|org|net)\b)[\w.-]+\.[a-z]{2,}\b")
+# The approved contact is public. Changes to upstream credits trigger review.
+PUBLIC_CONTACT = b"kazuma-a@akamafu.com"
+CPYTHON_CREDITS = "48431ec2c8d750f3448a078b70493bc479305738076cd5caee390156cc2a4dd6"
 PRIVATE = re.compile(
     r"(?i)(?:^|/)(?:\.git|\.env[^/]*|\.codex|\.venv|\.build-venv|DeepYomiData|ReadingLabData|"
     r"library|(?:chat-instructions|auth|tokens?|credentials|provider|cli-check|generation(?:-\w+)?|"
@@ -62,8 +65,16 @@ def check(archives=False):
                     counts["reviewed third-party binaries"] += 1
                     continue
                 hits.add((scope, label, name))
-        if scope in {"working", "blob", "commit", "tag"} and b"\0" not in data and EMAIL.search(data):
-            hits.add((scope, "review email", name))
+        if scope in {"working", "blob", "commit", "tag"} and b"\0" not in data:
+            for match in EMAIL.finditer(data):
+                if match.group() == PUBLIC_CONTACT:
+                    counts["approved public contact"] += 1
+                elif sha256(data).hexdigest() == CPYTHON_CREDITS:
+                    counts["reviewed CPython credits"] += 1
+                    break
+                else:
+                    hits.add((scope, "review email", name))
+                    break
         if scope == "commit" and re.search(rb"(?m)^(?:author|committer) (?!DeepYomi <deepyomi@localhost>)", data):
             hits.add((scope, "review identity", name))
 

@@ -1,3 +1,5 @@
+<img align="right" src="docs/DeepYomi-mascot.png" width="144" alt="葉っぱをかぶり、本を読む DeepYomi のキャラクター">
+
 # DeepYomi
 
 **一冊の本に、いくつもの対話と一つの考察。**
@@ -5,8 +7,6 @@
 DeepYomi は、本や記事を読んで生まれた問いを AI と掘り下げ、自分の言葉で考察を書く読書アプリです。手元のブラウザで動き、タイトルと短いメモがあれば始められます。
 
 [画面で見る読書の流れ](docs/tour.md) · [紹介 PDF](docs/DeepYomi.pdf) · [Windows 版の起動方法](START.md) · [利用ガイド](docs/guide.md)
-
-![DeepYomi の紹介イラスト。AI と語り、自分の言葉で書く。旅先の記憶について対話しながら考察を書く様子](docs/DeepYomi-intro.png)
 
 ## 話が枝分かれしても、最初の問いに戻れる
 
@@ -34,11 +34,11 @@ DeepYomi は、本や記事を読んで生まれた問いを AI と掘り下げ�
 
 ## Windows で始める
 
-**Windows 11 x64 で動作確認済み。先行版は公開準備中です。** 未署名のため、配布元を確認できないファイルは実行しないでください。利用前に [Windows 版の追加条件と起動手順](START.md) をご確認ください。
+**Windows 先行版 v0.2.0-preview.1 は公開準備中です。** Windows 11 x64 で動作確認しています。未署名のため警告が表示されたり、起動が制限されたりする場合があります。配布元を確認できない場合は実行せず、保護機能は無効にしないでください。利用前に [Windows 版の追加条件と起動手順](START.md) をご確認ください。
 
 1. 配布用 ZIP `DeepYomi-Windows-x86_64.zip` をすべて展開し、`DeepYomi.exe` を開きます。Python や Node.js のインストールは不要です。
 2. ブラウザで、アプリの外に用意した保存先フォルダを指定します。起動時の端末は開いたままにします。
-3. 「＋ 資料登録」でタイトルとメモを入力し、「保存して議題一覧へ」→「＋ 手動追加」で最初の問いを登録します。**ログインせずに考察まで書けます。**
+3. 「＋ 資料登録」でタイトルとメモを入力し、「保存して議題一覧へ」→「＋ 手動追加」で最初の問いを登録します。同梱の `examples/walk.md` を使って、**ログインせずに考察まで書けます。**
 4. 終了時は考察の「保存済み」を確認し、タブを閉じて起動時の端末で **Ctrl+C** を押します。
 
 [Windows 先行版の案内と確認範囲](docs/windows-preview.md) · [ソースから起動する](docs/guide.md#ソース版を使う場合)（Windows・macOS・Linux。Mac 実機は未検証）
@@ -51,8 +51,12 @@ DeepYomi は、本や記事を読んで生まれた問いを AI と掘り下げ�
 
 [送信内容と接続の解除](docs/privacy.md) · [AI 接続の手順](docs/guide.md#ai接続を選ぶ) · [保存と復元](docs/guide.md#保存と復元)
 
+## 問い合わせ
+
+ご意見・不具合は <kazuma-a@akamafu.com> まで。バージョン、OS、架空のメモを使った再現手順を添えてください。読書記録や認証情報は送らないでください。[セキュリティ上の問題の報告](SECURITY.md)
+
 ## プロジェクト情報
 
 [変更履歴](CHANGELOG.md) · [設計メモ](docs/product-notes.md) · [仕様](REQUIREMENTS.md) · [既知の問題と改善候補](docs/roadmap.md) · [テスト](docs/guide.md#開発と検証) · [ビルド](docs/build.md)
 
-DeepYomi 本体は [MIT ライセンス](LICENSE) です。[同梱ライブラリ](THIRD_PARTY.md) と各 AI サービスにはそれぞれの利用条件があります。
+DeepYomi 本体、[キャラクター](docs/DeepYomi-mascot.png)、[紹介イラスト](docs/DeepYomi-intro.png)、[読書の流れのイラスト](docs/DeepYomi-flow.png) は [MIT ライセンス](LICENSE) です。[同梱ライブラリ](THIRD_PARTY.md) と各 AI サービスにはそれぞれの利用条件があります。

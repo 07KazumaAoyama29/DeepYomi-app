@@ -55,6 +55,21 @@ def notices(folder):
         raise FileNotFoundError("Python license not found in the build environment")
 
 
+def package_documents(folder, windows):
+    """Use the same starter files for new builds and tested bundles."""
+    for file in ("VERSION", "START.md", "examples/walk.md"):
+        (folder / file).parent.mkdir(exist_ok=True)
+        shutil.copyfile(ROOT / file, folder / file)
+    if windows:
+        packages = (folder / "licenses" / "build-packages.txt").read_text(encoding="utf-8")
+        expected = {"python 3.12.5", "cryptography 51.0.1", "rpds-py 2026.9.1"}
+        if not expected.issubset(packages.lower().splitlines()):
+            print("WARNING: Review notices/ against the new Windows dependencies before release.",
+                  file=sys.stderr)
+        for file in ("CPython-3.12.5.txt", "Windows-Rust.txt"):
+            shutil.copyfile(ROOT / "notices" / file, folder / "licenses" / file)
+
+
 def write_checksum(archive):
     with archive.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -91,13 +106,12 @@ def main():
             # actual distribution tree without the SDK's app-local copies.
             app = shutil.copytree(app, base / "package" / "DeepYomi",
                                   ignore=shutil.ignore_patterns("ucrtbase.dll", "api-ms-win-*.dll"))
-        for file in ("VERSION", "START.md"):
-            shutil.copyfile(ROOT / file, app / file)
         if not windows:
             launcher = app / "DeepYomi.command"
             shutil.copyfile(ROOT / launcher.name, launcher)
             launcher.chmod(0o755)
         notices(app)
+        package_documents(app, windows)
         exe = app / ("DeepYomi.exe" if windows else "DeepYomi.command")
         subprocess.run([str(exe), "--self-test"], cwd=base, check=True, timeout=60)
         if windows:
