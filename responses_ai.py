@@ -69,11 +69,18 @@ def _cited_text(part):
 
 def _stream(response, emit, stop):
     draft, searched = "", False
+    items, texts = {}, {}
     for event in events(response, stop):
         kind = event["type"]
         if kind == "response.output_text.delta":
             draft += event["delta"]
             emit("text", draft)
+        elif kind == "response.output_text.done" and event.get("text"):
+            texts[event.get("output_index",0), event.get("content_index",0)] = event["text"]
+        elif kind == "response.output_item.done" and event.get("item"):
+            items[event.get("output_index",len(items))] = event["item"]
+        elif kind == "response.refusal.done":
+            raise ValueError("この内容には回答できませんでした。")
         elif kind == "response.web_search_call.in_progress":
             emit("progress", "Web 検索中")
         elif kind == "response.web_search_call.completed":
@@ -86,16 +93,21 @@ def _stream(response, emit, stop):
             if result.get("status") != "completed" or result.get("error"):
                 raise ValueError(STREAM_ERROR)
             parts = []
-            for item in result["output"]:
+            # ChatGPT plan streams may omit the final output snapshot.
+            # Only use earlier events after a successful terminal event.
+            output = result.get("output") or [items[i] for i in sorted(items)]
+            for item in output:
                 if item["type"] == "web_search_call" and item.get("status") == "completed":
                     searched = True
                 if item["type"] == "message":
-                    for part in item["content"]:
+                    for part in item.get("content", []):
                         if part["type"] == "refusal":
                             raise ValueError("この内容には回答できませんでした。")
                         if part["type"] == "output_text":
                             parts.append(_cited_text(part))
             answer = "\n\n".join(parts)
+            if not answer.strip():
+                answer = "\n\n".join(texts[i] for i in sorted(texts)) or draft
             if not answer.strip():
                 raise ValueError(STREAM_ERROR)
             emit("search", searched)
@@ -151,16 +163,20 @@ class ResponsesAI:
         effort = effort or choice["default"]
         if effort != "auto":
             body["reasoning"] = dict(effort=effort)
+        question = prompt.rsplit("今回の発言\n",1)[-1]
+        no_search = "今回の発言\n" in prompt and bool(re.search(
+            r"検索\s*(?:は|を|が)?\s*(?:不要|なし|禁止|しないで|せずに|要らない|いらない)", question))
         if schema:
             body["text"] = dict(format=dict(type="json_schema", name="reading", strict=True, schema=schema))
-        else:
+        elif not no_search:
             body["tools"] = [dict(type="web_search")]
+        else:
+            body["instructions"] += "\n今回は外部検索を行わず、提供された情報を使って回答する。"
         with request(self.mode, self.token, "POST", "/v1/responses", body, stop) as response:
             answer, searched = _stream(response, emit, stop)
         if schema:
             return structured(answer, schema)
-        question = prompt.rsplit("今回の発言\n",1)[-1]
-        if not searched and re.search(r"検索|調査|調べて|出典|裏付け|ファクトチェック|ウェブ|web\b|search\b|最新情報", question, re.I):
+        if not no_search and not searched and re.search(r"検索|調査|調べて|出典|裏付け|ファクトチェック|ウェブ|web\b|search\b|最新情報", question, re.I):
             answer += "\n\n※ Web 検索の実行は確認できません。"
         elif searched and not re.search(r"https?://", answer):
             answer += "\n\n※ 検索結果の出典 URL は未確認です。"

@@ -69,6 +69,35 @@ class ResponsesTests(unittest.TestCase):
         self.assertNotIn("old-codex-id", str(body))
         self.assertNotIn("mock-token", str(body))
 
+    def test_plan_completion_without_repeated_output(self):
+        finish = dict(type="response.completed", response=dict(status="completed",output=[]))
+        delta = dict(type="response.output_text.delta", delta="本文")
+        done = dict(type="response.output_text.done", text="確定本文", output_index=0,content_index=0)
+        item = dict(type="response.output_item.done",output_index=0,
+                    item=completed("引用", [dict(type="url_citation",url="https://example.org/")])["response"]["output"][0])
+        self.reply(events(delta,done,item,finish))
+        self.assertIn("https://example.org/",self.ai.ask("出典"))
+        self.reply(events(delta,done,finish))
+        self.assertEqual(self.ai.ask("対話"), "確定本文")
+        self.reply(events(delta,finish))
+        self.assertEqual(self.ai.ask("対話"), "本文")
+        for kind in ("response.failed","response.incomplete","response.refusal.done"):
+            self.reply(events(delta,done,item,dict(type=kind)))
+            with self.assertRaises(ValueError):
+                self.ai.ask("対話")
+        self.reply(events(delta,done,item))
+        with self.assertRaises(ValueError):
+            self.ai.ask("対話")
+
+    def test_search_opt_out_applies_to_current_turn_only(self):
+        for question in ("検索不要、120字以内で。", "Web検索はしないでください。"):
+            self.reply(events(completed("本文からの回答")))
+            self.assertEqual(self.ai.ask("今回の発言\n"+question),"本文からの回答")
+            self.assertNotIn("tools",self.body())
+        self.reply(events(completed("確認できません。")))
+        self.assertIn("Web 検索",self.ai.ask("以前の発言：検索不要\n今回の発言\n検索して"))
+        self.assertIn("tools",self.body())
+
     def test_api_catalog_and_images(self):
         self.ai = ResponsesAI("api", lambda: "mock-token")
         self.reply(json.dumps(dict(data=[{"id":m} for m in
