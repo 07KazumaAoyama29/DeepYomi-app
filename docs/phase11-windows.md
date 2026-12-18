@@ -1,6 +1,6 @@
 # Windows 先行版の別 PC 確認と公開準備
 
-対象は **v0.2.0-preview.1 / Windows x86_64**。[Phase 10](phase10-windows.md) の ZIP と実行ファイルをそのまま使用した。別 PC の動作確認は完了。GitHub への公開は未実施。
+対象は **v0.2.0-preview.1 / Windows x86_64**。[Phase 10](phase10-windows.md) の ZIP と実行ファイルをそのまま使用した。別 PC の動作確認は完了。この時点では未公開。初回同意を追加した [公開版](windows-preview.md) とは別の検証用ビルド。
 
 ## 確認できたこと
 

@@ -6,7 +6,7 @@
 
 DeepYomi は、本や記事を読んで生まれた問いを AI と掘り下げ、自分の言葉で考察を書く読書アプリです。手元のブラウザで動き、タイトルと短いメモがあれば始められます。
 
-[画面で見る読書の流れ](docs/tour.md) · [紹介 PDF](docs/DeepYomi.pdf) · [Windows 版の起動方法](START.md) · [利用ガイド](docs/guide.md)
+[画面で見る読書の流れ](docs/tour.md) · [紹介 PDF](docs/DeepYomi.pdf) · [Windows 先行版を入手](https://github.com/07KazumaAoyama29/DeepYomi-app/releases/tag/v0.2.0-preview.2) · [利用ガイド](docs/guide.md)
 
 ## 話が枝分かれしても、最初の問いに戻れる
 
@@ -34,10 +34,12 @@ DeepYomi は、本や記事を読んで生まれた問いを AI と掘り下げ�
 
 ## Windows で始める
 
-**Windows 先行版 v0.2.0-preview.1 は公開準備中です。** Windows 11 の2台で起動・保存・再起動を確認しています。未署名のため警告が表示されたり、起動が制限されたりする場合があります。配布元を確認できない場合は実行せず、保護機能は無効にしないでください。利用前に [Windows 版の追加条件と起動手順](START.md) をご確認ください。
+**[Windows 先行版 v0.2.0-preview.2 をダウンロード](https://github.com/07KazumaAoyama29/DeepYomi-app/releases/tag/v0.2.0-preview.2)**（Windows x64）
+
+未署名のため警告が表示されたり、起動が制限されたりする場合があります。配布元を確認できない場合は実行せず、保護機能は無効にしないでください。ダウンロード前に [Windows 版の追加条件と起動手順](START.md) を確認し、条件に同意する場合のみご利用ください。
 
 1. 先行版の ZIP と `DeepYomi-Check.html` を保存します。HTML をブラウザで開き、「ZIP を選ぶ」で配布用 ZIP を指定します。**「一致しました」と表示されたら**、ZIP をすべて展開し、`DeepYomi.exe` を開きます。Python や Node.js のインストールは不要です。
-2. ブラウザで、アプリの外に用意した保存先フォルダを指定します。起動時の端末は開いたままにします。
+2. 初回は同梱の Microsoft のコードに関する条件を確認し、同意する場合は「はい」を選びます。「いいえ」を選ぶとアプリは終了します。ブラウザが開いたら、アプリの外に用意した保存先フォルダを指定します。起動時の端末は開いたままにします。
 3. 「＋ 資料登録」でタイトルとメモを入力し、「保存して議題一覧へ」→「＋ 手動追加」で最初の問いを登録します。同梱の `examples/walk.md` を使って、**ログインせずに考察まで書けます。**
 4. 終了時は考察の「保存済み」を確認し、タブを閉じて起動時の端末で **Ctrl+C** を押します。
 
@@ -60,3 +62,8 @@ DeepYomi は、本や記事を読んで生まれた問いを AI と掘り下げ�
 [変更履歴](CHANGELOG.md) · [設計メモ](docs/product-notes.md) · [仕様](REQUIREMENTS.md) · [既知の問題と改善候補](docs/roadmap.md) · [テスト](docs/guide.md#開発と検証) · [ビルド](docs/build.md)
 
 DeepYomi 本体、[キャラクター](docs/DeepYomi-mascot.png)、[紹介イラスト](docs/DeepYomi-intro.png)、[読書の流れのイラスト](docs/DeepYomi-flow.png) は [MIT ライセンス](LICENSE) です。[同梱ライブラリ](THIRD_PARTY.md) と各 AI サービスにはそれぞれの利用条件があります。
+
+**Acknowledgement**\
+This material was reviewed and refined with the assistance of ChatGPT and Codex (OpenAI).
+
+Kazuma Aoyama([kazuma-a@akamafu.com](mailto:kazuma-a@akamafu.com))

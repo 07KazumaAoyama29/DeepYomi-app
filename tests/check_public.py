@@ -29,7 +29,7 @@ PUBLIC_CONTACT = b"kazuma-a@akamafu.com"
 CPYTHON_CREDITS = "48431ec2c8d750f3448a078b70493bc479305738076cd5caee390156cc2a4dd6"
 PRIVATE = re.compile(
     r"(?i)(?:^|/)(?:\.git|\.env[^/]*|\.codex|\.venv|\.build-venv|DeepYomiData|ReadingLabData|"
-    r"library|(?:chat-instructions|auth|tokens?|credentials|provider|cli-check|generation(?:-\w+)?|"
+    r"library|windows-terms\.txt|(?:chat-instructions|auth|tokens?|credentials|provider|cli-check|generation(?:-\w+)?|"
     r"location|reflection|topics|metadata)\.json|[^/]+\.(?:log|key|pfx|p12|sqlite\w*))($|/)"
 )
 RULES = {

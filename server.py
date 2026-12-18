@@ -119,6 +119,10 @@ def main():
         from bundle_check import check
         check()
         return
+    if sys.platform == "win32" and getattr(sys, "frozen", False):
+        from windows_terms import accept
+        if not accept(home, Path(sys.executable).parent):
+            sys.exit("Windows 版の追加条件への同意を確認できなかったため、終了します。")
     if args.command:
         from verify_cli import verify
         try:

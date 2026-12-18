@@ -42,7 +42,7 @@
     <strong>DeepYomi</strong><span>Windows x64</span>
   </header>
   <h1>展開する前に、ZIP を確認</h1>
-  <p>選んだファイルが v0.2.0-preview.1 の配布用 ZIP と一致するか、この端末だけで確認します。ファイルは外部に送信しません。</p>
+  <p>選んだファイルが v0.2.0-preview.2 の配布用 ZIP と一致するか、この端末だけで確認します。ファイルは外部に送信しません。</p>
   <code>DeepYomi-Windows-x86_64.zip</code>
   <div id="drop" hidden>
     <input type="file" id="file" accept=".zip" hidden>
@@ -53,14 +53,14 @@
   <div id="result" role="status" aria-live="polite" aria-atomic="true"></div>
   <details>
     <summary>照合する SHA-256 を表示</summary>
-    <code id="expected">7ae8668519fd9b46ba0bb7519613a3dcc2efa891c477096057da59b8b589967f</code>
+    <code id="expected">cbc8a2a5409edf6094377e77e1ec0bade49cc1e2157cb103db63d15270a68e5d</code>
   </details>
   <footer>照合でわかるのはファイルの一致です。発行元や安全性は保証されません。信頼できる配布元から取得した ZIP と確認用 HTML を使ってください。</footer>
 </main>
 <script>
   'use strict'
   const expected = document.getElementById('expected').textContent.trim()
-  const expectedSize = 22822858
+  const expectedSize = 22825127
   const drop = document.getElementById('drop')
   const input = document.getElementById('file')
   const result = document.getElementById('result')

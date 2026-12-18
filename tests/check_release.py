@@ -45,6 +45,16 @@ def smoke(folder):
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
         call = partial(request, port)
+        if os.name == "nt":
+            # Only the smoke test's disposable profile has a simulated prior choice.
+            # Never create acceptance records for the user's own profile.
+            from unittest.mock import patch
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+            import windows_terms
+            profile = home / "DeepYomi" / f"test-{port}"
+            with patch.object(windows_terms, "_ask", return_value=True):
+                if not windows_terms.accept(profile, executable.parent):
+                    raise RuntimeError("Windows license missing or incomplete")
         for run in range(2):
             p = subprocess.Popen([str(executable), "--no-browser", "--test-port", str(port)], env=env, cwd=tmp,
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

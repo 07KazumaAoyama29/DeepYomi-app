@@ -1,6 +1,10 @@
 # 変更履歴
 
-## v0.2.0-preview.1（Windows 先行版・公開準備中）
+## v0.2.0-preview.2（Windows 先行版）
+
+- Windows 配布版の初回起動時に、Python に含まれる Microsoft のコードの追加条件への同意を確認します。配布 ZIP と確認用 HTML を更新しました。
+
+## v0.2.0-preview.1（公開前の検証版）
 
 - 配布用 ZIP をブラウザで照合できる `DeepYomi-Check.html` を追加しました。ZIP 自体は変更していません。別の Windows PC で Codex CLI の対話、保存、再起動後の復元を確認しました。
 
