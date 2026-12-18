@@ -1,0 +1,10 @@
+#notePreview{flex:1 1 0;min-height:0;overflow:auto;overflow-wrap:anywhere;background:var(--input);font-size:var(--note-size,15px);padding:14px;margin:10px 0;border-radius:7px}
+#notePreview .rl-answer blockquote{color:var(--muted);border-color:var(--line)}
+#notePreview .rl-answer a{color:var(--accent)}
+#notePreview .previewPrompt,#notePreview details{margin:1em 0;padding:.7em 1em;background:var(--panel);border-radius:6px}
+#notePreview .previewPrompt{border-left:3px solid var(--accent)}
+#notePreview .previewPrompt>strong,#notePreview summary{font-size:.9em;color:var(--accent)}
+#notePreview summary{cursor:pointer}
+#notePreview .previewControls{position:sticky;top:-14px;display:flex;align-items:center;flex-wrap:wrap;gap:6px;background:var(--input);padding:6px 0;z-index:1}
+#notePreview .previewControls select{font-size:13px;padding:6px}
+#notePreview .rl-answer>:last-child{margin-bottom:0}

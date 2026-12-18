@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>DeepYomi</title>
+<link rel="stylesheet" href="/preview.css">
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/render.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header>
+  <button class="brand" data-go="library" aria-label="DeepYomi ホーム">
+    <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+      <path d="M15 7Q10 4 2 5V24Q10 23 15 26Q20 23 28 24V5Q20 4 15 7V26"/><path d="M20 5V15L22 13L24 15V5"/>
+    </svg>DeepYomi
+  </button>
+  <nav><button data-go="library" id="home">ライブラリ</button><button data-go="register" id="add">＋ 資料登録</button><button id="infoLink">AIとデータの扱い</button></nav>
+  <label class="end">テーマ <select id="theme">
+    <option value="dark">ダーク</option><option value="light">ライト</option>
+    <option value="paper">セピア</option><option value="night">夜空</option>
+    <option value="forest">深緑</option>
+  </select></label>
+  <button id="settings" class="subtle"><span id="light"></span>保存先・AI設定</button>
+</header>
+<main>
+  <section id="info" class="panel" hidden>
+    <h1>AIとデータの扱い</h1>
+    <p>読書データはこの端末に保存します。AI機能を使うと、必要な情報が Codex 経由でクラウド処理されます。</p>
+    <h2>接続状況</h2>
+    <p id="aiInfo" class="notice"></p>
+    <h2>AIに送る内容</h2>
+    <p>対話には個人とDeepYomiの指示を使います。Skillを選ぶと、そのSKILL.md全文も今回の発言と一緒にクラウドに送ります。秘密情報を含むものは選ばないでください。スクリプトや外部アプリは実行しません。</p>
+    <p>議題の生成や採点には読書メモと問いを、派生する問いの提案には元の発言と周辺の会話を使います。対話では資料情報、メモ、議題一覧、発言、考察の内容を使います。</p>
+    <p>関連議題の判定では、完了した議題のタイトルと会話テキスト、非表示を除く未着手の議題名を送ります。</p>
+    <p>「保存してAIと振り返る」では評価・感想、作品名、登録した本文、読書メモ、考察、非表示を含む全議題の対話ログ、資料や対話の添付から抽出したテキストを送ります。長文は抜粋します。原論文のWeb確認を選んだ場合は、公開情報を探す検索語も外部に送られます。</p>
+    <p>通常は本文や資料の添付、この議題の過去の添付も送ります。今回だけ除外するには歯車から「本文・添付を参照」をオフにします。今回の発言に添付したファイルはそのまま送ります。ライブラリの表紙は送りません。</p>
+    <p>Web検索を使うと検索語も外部に送られます。Codex側に対話の履歴が残る場合があります。</p>
+    <h2>端末での保存</h2>
+    <p>資料、会話、考察、過去版は指定したフォルダに保存します。OneDriveなどの同期フォルダを選んだ場合は、同期設定に応じてこれらのデータもクラウドに保存されます。</p>
+    <button id="infoBack">← 元の画面に戻る</button>
+  </section>
+  <section id="setup" hidden>
+    <div class="row"><h1>設定</h1><button id="firstSetup" class="end" hidden>データの保存先を設定 ↓</button></div>
+    <div class="panel" id="aiPanel" hidden>
+      <h2>AI接続</h2>
+      <div id="connectionCheck" hidden>
+        <button type="button" id="verifyChat">AIチャットの接続を確認</button>
+        <p>ダミー資料で対話の再開と読み書きの制限を確認します。ChatGPT の利用枠を使います。</p>
+      </div>
+      <small id="checkStatus" role="status"></small>
+    </div>
+    <div class="panel" id="preferences">
+        <h2>便利機能</h2>
+        <label><input type="checkbox" id="followHeading" checked> 議題を開いたら、考察の該当見出しへ移動する</label>
+        <small>このブラウザにすぐ保存されます。</small>
+        <div id="reviewSettings" hidden>
+          <label id="reviewLabel"><input type="checkbox" id="reviewEnabled" aria-controls="reviewControls" checked> 会話を完了させたら、ほかに議論済みの議題がないか確認する</label>
+          <small>判定にはAIの利用枠を使います。議題の状態は自動変更しません。</small>
+          <div id="reviewControls" class="settingFields" role="group" aria-labelledby="reviewLabel">
+            <label>関連議題の判定モデル <select id="reviewModel"></select></label>
+            <label>Thinking <select id="reviewEffort"></select></label>
+          </div>
+        </div>
+    </div>
+    <div class="row" id="generationActions" hidden>
+      <button id="saveReview" type="button" class="primary">判定設定を保存</button>
+      <small role="status" id="reviewStatus"></small>
+    </div>
+    <form id="setupForm" class="panel">
+      <h2>データの保存先</h2>
+      <p>指定したフォルダの直下にある DeepYomiData を使います。既存のデータがあれば読み込みます。</p>
+      <p id="setupError" class="error"></p>
+      <label>既存フォルダの絶対パス<input id="path" type="text" required autocomplete="off" placeholder="C:\Users\…\Documents"></label>
+      <button class="primary" type="submit">このフォルダを使う</button>
+      <div id="legacyFolders" hidden>
+        <p>以前のID形式の資料フォルダがあります。現在の保存先でタイトルに変更できます。別のアプリで開いているファイルは閉じてください。</p>
+        <button type="button" id="renameFolders">既存の資料フォルダ名をタイトルに変更</button>
+      </div>
+    </form>
+  </section>
+  <section id="library" hidden>
+    <h1>ライブラリ</h1>
+    <p id="libraryInfo"></p>
+    <div id="shelf"></div>
+  </section>
+  <section id="register" hidden>
+    <form id="bookForm" class="panel">
+      <h1 id="registerTitle">資料を登録</h1>
+      <div class="row">
+        <div class="cover" id="preview"></div>
+        <div class="grow">
+          <label>ライブラリ用の表紙 · 任意<input id="cover" type="file" accept="image/png,image/jpeg,image/webp"></label>
+          <button class="compact" type="button" id="removeCover">表紙を外す</button>
+        </div>
+      </div>
+      <label>タイトル <em>必須</em><input id="title" required></label>
+      <label>著者<input id="author"></label>
+      <label>読書メモ <em>必須</em><textarea id="notes" required rows="6" placeholder="疑問や感想を貼り付けるか、下のボタンから読み込みます。"></textarea></label>
+      <label>メモ全文を読み込む（UTF-8）<input id="loadNotes" type="file" accept=".md,.markdown,.txt"></label>
+      <details id="extras">
+        <summary>本文・PDF・参考画像・URL・補足</summary>
+        <label>本文・抜粋<textarea id="source" rows="6"></textarea></label>
+        <label>本文を読み込む（UTF-8）<input id="loadSource" type="file" accept=".md,.markdown,.txt"></label>
+        <div id="oldFiles"></div>
+        <label>PDF・参考画像を追加（複数可）<input id="files" type="file" multiple accept=".pdf,image/png,image/jpeg,image/webp"></label>
+        <p>PDFはテキストを抽出できるものだけを参照します。画像PDFの文字認識は行いません。</p>
+        <label>URL（1行に1件、本文の自動取得なし）<textarea id="urls" rows="3"></textarea></label>
+        <label>補足<textarea id="extra" rows="3"></textarea></label>
+      </details>
+      <p id="registerHelp"></p>
+      <div class="row"><button class="primary" type="submit">保存して議題一覧へ →</button><button type="button" id="cancelBook">キャンセル</button></div>
+    </form>
+  </section>
+  <section id="topics" hidden>
+    <div class="row" id="topicHeading">
+      <span id="topicCover"></span>
+      <h1 id="bookTitle"></h1>
+      <button id="edit" class="compact">資料を編集</button>
+    </div>
+    <div class="row"><p id="counts"></p><button id="manual" class="end">＋ 手動追加</button><div class="row"><button id="generate" class="primary">議題を生成</button><button id="genGear" title="議題生成の設定" aria-label="議題生成の設定" aria-haspopup="dialog">⚙</button></div></div>
+      <dialog id="generationSettings" aria-labelledby="genTitle">
+        <h2 id="genTitle">議題生成の設定</h2>
+        <p>全資料の初回生成と追加生成に適用します。チャットの設定は変わりません。</p>
+        <div class="settingFields">
+          <label>モデル <select id="genModel"></select></label>
+          <label>Thinking <select id="genEffort"></select></label>
+          <label>生成量 <select id="genAmount"><option value="5">小（5件）</option><option value="10">中（10件）</option><option value="20">大（20件）</option><option value="50">最大（50件）</option></select></label>
+        </div>
+        <label for="genRatio">どんな議題を優先するか</label>
+        <select id="genRatio" aria-describedby="ratioExample">
+          <option value="100">読書メモからの問いのみ（100%）</option>
+          <option value="75">読書メモからの問いを多めに（75%）</option>
+          <option value="50">読書メモとAIの新しい視点を半々に</option>
+          <option value="25">AIの新しい視点を多めに（75%）</option>
+          <option value="0">AIの新しい視点のみ（100%）</option>
+        </select>
+        <p id="ratioExample" aria-live="polite"></p>
+        <small>読書メモからの問いには「自分の疑問」と「AIによる整理」を含みます。生成量は上限、内訳は目安です。</small>
+        <p id="generationStatus" role="status"></p>
+        <div class="row"><button id="cancelGeneration" class="end">キャンセル</button><button id="saveGeneration" class="primary">設定を保存</button></div>
+      </dialog>
+    <div id="warnings"></div>
+    <div class="row" id="filters"></div>
+    <div id="topicTools">
+      <small>議論中 → 未着手 → 保留 → 完了　·　各状態で ★ の多い順</small>
+      <div class="row">
+        <button id="reflect" aria-haspopup="dialog">読解を完了する</button>
+      </div>
+      <label><input type="checkbox" id="showHidden"> 非表示も含める</label>
+    </div>
+    <div id="related" aria-live="polite" hidden></div>
+    <div id="cards"></div>
+    <div id="topicTip" role="tooltip" hidden></div>
+  </section>
+  <section id="talk" hidden>
+    <div class="row" id="crumb"><button id="back">← 一覧</button><b id="currentTitle"></b><select class="end" id="jump" aria-label="議題を切り替え"></select></div>
+    <div id="split">
+      <article id="left">
+        <div class="row"><span id="origin"></span>
+          <button id="chatSizeButton" class="end compact" popovertarget="chatSizes" title="チャットの文字サイズ" aria-label="チャットの文字サイズ">Aa</button>
+          <button id="finish" class="compact" title="完了にして議題一覧へ戻る">✓ 会話を完了させる</button><select id="status" aria-label="議題の状態"></select></div>
+        <div id="chatSizes" popover class="sizes">
+          <label for="chatSize">チャットの文字サイズ</label>
+          <input id="chatSize" type="range" min="12" max="28" step="1" value="15">
+          <div class="row"><output for="chatSize" id="chatPixels"></output><button id="chatReset" class="end compact">標準に戻す</button></div>
+        </div>
+        <h2 id="question"></h2>
+        <details id="evidence"><summary id="why"></summary><div id="reason"></div></details>
+        <div id="history" tabindex="0" aria-label="会話履歴"></div>
+        <div id="activity" role="status"></div>
+        <div id="chatFiles"></div>
+        <div class="row" id="composer">
+          <label class="button" title="この議題にファイルを添付">＋<input type="file" id="attach" class="sr" multiple accept=".pdf,.txt,.md,image/png,image/jpeg,image/webp" aria-label="この議題にファイルを添付"></label>
+          <textarea id="msg" rows="2" placeholder="考えや疑問を書く" aria-label="発言"></textarea>
+          <button class="primary" id="send" title="Ctrl + Enter">送信</button><button id="stop" hidden>停止</button>
+        </div>
+        <div class="row controls">
+          <label>モデル <select id="model"></select></label><label>Thinking <select id="effort"></select></label>
+          <select id="skill" aria-label="今回のSkill" title="選んだSKILL.md全文を今回の発言と一緒にAIへ送ります。外部操作は行いません。"></select>
+          <button id="optionsButton" class="end" title="対話オプション" aria-label="対話オプション" aria-haspopup="dialog">⚙</button>
+          <dialog id="chatOptions" aria-labelledby="optionsTitle">
+            <h2 id="optionsTitle">対話オプション</h2>
+            <label>対話スタイル<select id="chatStyle"></select></label>
+            <p id="styleHint"></p>
+            <label>別の議題を参照<select id="ref"></select></label>
+            <p>選んだ議題の直近の発言を最大6件、今回の対話に含めます。</p>
+            <div id="materialLabel">
+              <label><input id="material" type="checkbox" checked> 本文・添付を参照</label>
+              <p>登録した本文・資料の添付と、この議題の過去の添付をAIに送ります。オフにしても今回追加したファイルは送ります。次の送信後にオンに戻ります。</p>
+            </div>
+            <label><input id="fresh" type="checkbox"> 新規セッションで続ける</label>
+            <p>通常はオフ。以前の対話を再開できないときに、この議題の確定済みの会話を新しいCodexセッションに渡します。履歴は残ります。</p>
+            <div class="row"><button id="closeOptions" class="primary end">閉じる</button></div>
+          </dialog>
+        </div>
+      </article>
+      <div id="bar" role="separator" aria-label="左右の幅" title="ドラッグで幅を調整・ダブルクリックで均等に戻す" tabindex="0" aria-orientation="vertical" aria-valuenow="52"></div>
+      <article id="right">
+        <div class="row" id="tabbar">
+          <button id="outputTab">考察</button><button id="logTab">対話ログ</button><button id="notesTab">読書メモ</button>
+          <button id="noteSizeButton" popovertarget="noteSizes" title="考察・対話ログ・読書メモの文字サイズ" aria-label="考察・対話ログ・読書メモの文字サイズ">Aa</button>
+          <div id="noteSizes" popover class="sizes">
+            <label for="noteSize">考察・対話ログ・読書メモの文字サイズ</label>
+            <input id="noteSize" type="range" min="12" max="28" step="1" value="15">
+            <div class="row"><output for="noteSize" id="notePixels"></output><button id="noteReset" class="end compact">標準に戻す</button></div>
+          </div>
+          <button id="togglePreview" aria-controls="notePreview" aria-pressed="false">プレビュー</button>
+          <button class="end compact" id="restore">過去版</button><button class="primary compact" id="save" title="Ctrl + S">保存</button>
+        </div>
+        <div id="findBar" class="row" role="search" hidden>
+          <input id="findText" type="search" aria-label="表示中のメモを検索" placeholder="検索語を入力">
+          <output id="findCount"></output>
+          <button id="findPrev" aria-label="前の一致" title="前へ（Shift＋Enter）">↑</button>
+          <button id="findNext" aria-label="次の一致" title="次へ（Enter）">↓</button>
+          <button id="findClose" aria-label="検索を閉じる" title="閉じる（Esc）">×</button>
+        </div>
+        <div id="notePreview" hidden></div>
+        <textarea id="writing" spellcheck="false" aria-label="資料共通の考察" placeholder="自分の言葉で考察を書く…"></textarea>
+        <textarea id="dialogueLog" readonly aria-label="全議題の対話ログ" placeholder="まだ対話がありません。" hidden></textarea>
+        <textarea id="memo" readonly aria-label="読書メモ" hidden></textarea>
+        <footer id="count" role="status"></footer>
+      </article>
+    </div>
+  </section>
+</main>
+    <dialog id="reflectionSettings" aria-labelledby="reflectionSettingsTitle">
+      <h2 id="reflectionSettingsTitle">AI振り返りの設定</h2>
+      <p>全資料の読解後の振り返りに使います。議題生成・関連議題の判定・チャットの設定は変わりません。</p>
+      <div class="settingFields">
+        <label>振り返りモデル<select id="reflectionModel"></select></label>
+        <label>Thinking（思考量）<select id="reflectionEffort"></select></label>
+      </div>
+      <div class="row">
+        <button id="cancelReflectionSettings" class="end">キャンセル</button>
+        <button type="button" id="saveReflectionSettings" class="primary">振り返り設定を保存</button>
+        <small id="reflectionSettingsStatus" role="status"></small>
+      </div>
+    </dialog>
+
+<dialog id="reflection" aria-labelledby="reflectionTitle">
+  <div class="row"><h2 id="reflectionTitle">読書の振り返り</h2><button id="closeReflection" class="compact end">閉じる</button></div>
+  <strong id="reflectionBook"></strong>
+  <p id="readingStats"></p>
+  <form id="reflectionForm">
+    <div class="row ratings">
+      <fieldset id="workStars"><legend>作品そのものの満足度</legend></fieldset>
+      <fieldset id="experienceStars"><legend>読書・議論の満足度</legend></fieldset>
+    </div>
+    <label>感想・振り返り<textarea id="impression" rows="5" required placeholder="印象に残ったこと、考えが変わったこと、まだ気になることなどを自由に。"></textarea></label>
+    <small id="reflectionHint"></small>
+    <label id="webCheckLabel"><input type="checkbox" id="checkPapers"> 引用された原論文・出典をWebで確認する</label>
+    <div class="row">
+      <button id="saveReflection" class="primary" type="submit">保存して完了</button>
+      <div class="row" id="reflectionActions">
+        <button id="analyzeReflection" type="submit">保存してAIと振り返る</button>
+        <button type="button" id="reflectionGear" title="AI振り返りの設定" aria-label="AI振り返りの設定" aria-haspopup="dialog">⚙</button>
+      </div>
+    </div>
+    <p id="reflectionStatus" role="status"></p>
+  </form>
+  <div id="analysisBox" hidden><h3 id="analysisHeading"></h3><div id="analysisBody"></div></div>
+</dialog>
+<dialog id="modal"><div id="modalBody"></div><div id="modalError" role="alert" class="error"></div><div id="actions" class="row"></div></dialog>
+<div id="toast" role="alert" hidden></div>
+</body>
+</html>

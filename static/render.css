@@ -1,0 +1,50 @@
+.rl-answer {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.85;
+  min-width: 0;
+}
+.rl-answer :is(p, pre, ol, ul, blockquote) { margin: .75em 0; color: inherit }
+.rl-answer :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.3em 0 .5em;
+  line-height: 1.5;
+  font-weight: 700;
+  font-family: inherit;
+  font-size: 1.05em;
+}
+.rl-answer h1 { font-size: 1.35em }
+.rl-answer h2 { font-size: 1.2em }
+.rl-answer strong { font: inherit; font-weight: 700; margin: 0 }
+.rl-answer :is(ol, ul) { padding-left: 1.7em }
+.rl-answer li + li { margin-top: .25em }
+.rl-answer blockquote { border-left: 3px solid #ad8067; padding-left: 1em; color: #c8c7ca }
+.rl-answer a { color: #9cbeeb; text-underline-offset: .2em }
+.rl-answer hr { border: 0; border-top: 1px solid #393b40 }
+.rl-answer code {
+  background: #17181b;
+  color: #ebd4b8;
+  font: .92em/1.65 Consolas, monospace;
+  padding: .13em .35em;
+  border-radius: 4px;
+}
+.rl-answer pre, .rl-answer .rl-equation, .rl-answer .rl-table {
+  display: block;
+  overflow-x: auto;
+  max-width: 100%;
+}
+.rl-answer pre {
+  white-space: pre;
+  padding: 1em;
+  background: #151618;
+  border: 1px solid #393b40;
+  border-radius: 7px;
+}
+.rl-answer pre code { padding: 0; background: none; color: inherit }
+.rl-answer .rl-equation { padding: .75em 0 }
+.rl-answer .rl-inline { display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: middle }
+.rl-answer math { font-family: "Cambria Math", math; font-size: 1.14em }
+.rl-answer table { border-collapse: collapse; margin: .5em 0; font-size: .94em }
+.rl-answer :is(th, td) { border: 1px solid #45464b; padding: .35em .65em; text-align: left; min-width: 5em }
+.rl-answer th { background: #2b2c30 }
+.rl-answer > :first-child { margin-top: 0 }
+.rl-answer > :last-child { margin-bottom: 0 }

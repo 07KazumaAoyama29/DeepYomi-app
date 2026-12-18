@@ -1,0 +1,108 @@
+"""Loopback-only HTTP frontend for one Windows user."""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import re
+import sys
+import time
+from urllib.parse import urlsplit
+
+from codex_bridge import HOME
+from reading import ReadingLab
+from storage import Store
+
+STATIC = Path(__file__).with_name("static")
+MIME = {".css": "text/css", ".js": "text/javascript", ".html": "text/html"}
+MAX_BODY = 80 * 1024 * 1024
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def send_bytes(self, code, data, mime):
+        self.send_response(code)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; "
+                         "base-uri 'none'; object-src 'none'; form-action 'self'; "
+                         "style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def json(self, status, obj):
+        self.send_bytes(status, json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+
+    def allowed(self):
+        host = f"127.0.0.1:{self.server.server_port}"
+        return (self.headers.get("Host") == host and
+                self.headers.get("Origin", "http://" + host) == "http://" + host and
+                self.headers.get("Sec-Fetch-Site", "none") in ("none", "same-origin"))
+
+    def do_GET(self):
+        if not self.allowed():
+            return self.send_error(403)
+        route = urlsplit(self.path).path
+        if route == "/":
+            route = "/index.html"
+        if re.fullmatch(r"/cover/[a-f0-9]{32}", route):
+            try:
+                with self.server.lab.lock:
+                    return self.send_bytes(200, *self.server.lab.store.cover(route[7:]))
+            except (OSError, ValueError):
+                return self.send_error(404)
+        if re.fullmatch(r"/[a-zA-Z0-9_-]+\.(html|css|js)", route):
+            file = STATIC / route[1:]
+            if file.is_file() and not file.is_symlink():
+                return self.send_bytes(200, file.read_bytes(), MIME[file.suffix] + "; charset=utf-8")
+        self.send_error(404)
+
+    def do_POST(self):
+        if (not self.allowed() or self.headers.get("X-ReadingLab") != "1"
+                or self.headers.get_content_type() != "application/json"
+                or not re.fullmatch("/api/[a-zA-Z]+", self.path)):
+            return self.json(403, dict(error="この接続は許可されていません。"))
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= MAX_BODY:
+                return self.json(413, dict(error="送信量を減らしてください。添付は一度に合計約 55 MiB までです。"))
+            payload = json.loads(self.rfile.read(size))
+            if not isinstance(payload, dict):
+                raise TypeError
+            result = self.server.lab.dispatch(self.path[5:], payload)
+        except (KeyError, TypeError, AttributeError, UnicodeError, json.JSONDecodeError):
+            return self.json(400, dict(error="入力または応答の形式を確認してください。"))
+        except ValueError as exc:
+            return self.json(400, dict(error=str(exc)))
+        except OSError:
+            return self.json(500, dict(error="読み書きに失敗しました。保存先・空き容量を確認し、再試行してください。"))
+        except Exception:
+            return self.json(500, dict(error="処理に失敗しました。入力と CLI の動作を確認してください。"))
+        self.json(200, result)
+
+
+def create_server(lab, port=8766):
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.lab = lab
+    return server
+
+
+if __name__ == "__main__":
+    lab = ReadingLab(Store(HOME / "location.json"))
+    try:
+        server = create_server(lab)
+    except OSError:
+        sys.exit("127.0.0.1:8766 を使用できません。既に起動中か確認してください。")
+    print("DeepYomi  http://127.0.0.1:8766/   終了は Ctrl+C", flush=True)
+    with server:
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            lab.shutdown()
+            until = time.monotonic() + 4
+            while lab.jobs and time.monotonic() < until:
+                time.sleep(.1)
