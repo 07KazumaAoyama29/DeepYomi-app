@@ -151,3 +151,10 @@ class ResponsesTests(unittest.TestCase):
         with self.assertRaises(Stopped):
             self.ai.ask("入力",stop=stop,emit=lambda *_:stop.set())
         self.conn.close.assert_called()
+
+    def test_plan_errors_point_to_the_correct_setting(self):
+        for status, message in [(403, "権限"), (429, "利用状況を管理")]:
+            self.reply(b"mock-token", status)
+            with self.assertRaisesRegex(ValueError, message) as err:
+                self.ai.ask("入力")
+            self.assertNotIn("mock-token", str(err.exception))

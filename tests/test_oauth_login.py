@@ -186,9 +186,30 @@ class LoginTests(unittest.TestCase):
         self.login.start()
         self.assertTrue(opened.wait(2))
         self.assertTrue(self.login.status()["pending"])
-        self.login.logout()
+        self.login.cancel()
         self.assertFalse(self.login.status()["pending"])
         self.assertFalse(self.login.status()["connected"])
+
+    def test_cancel_is_not_a_logout(self):
+        self.assertTrue(self.run_login()["connected"])
+        original = self.login.path.read_bytes()
+        self.login.cancel()  # A late click after the browser completed.
+        self.assertTrue(self.login.status()["connected"])
+        self.assertEqual(self.login.path.read_bytes(), original)
+
+    def test_unreadable_registration_is_not_overwritten(self):
+        self.assertTrue(self.run_login()["connected"])
+        self.vault.return_value = None
+        for raw in (self.login.path.read_bytes(), b"{"):
+            self.login.path.write_bytes(raw)
+            locked = auth.OAuthLogin(self.home)
+            self.assertTrue(locked.status()["blocked"])
+            with self.assertRaisesRegex(ValueError, "上書き"):
+                locked.start("")
+            with self.assertRaisesRegex(ValueError, "上書き"):
+                locked.logout()
+            self.assertEqual(self.login.path.read_bytes(), raw)
+        self.browser.assert_called_once()
 
     def test_unconfirmed_revocation_and_locked_vault(self):
         self.run_login()

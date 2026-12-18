@@ -1,5 +1,15 @@
 # DeepYomi の同梱ライブラリ
 
+DeepYomi 本体のライセンスは同じフォルダの `LICENSE` に記載しています。以下の JavaScript ライブラリと、Python 同梱版に含まれる各ソフトウェアには、それぞれの利用条件が適用されます。
+
+## Python 同梱版
+
+- `licenses/Python.txt` に Python の配布元の表記、`licenses/<パッケージ名>/` にビルド環境から取得したライセンス、著作権表示などを収録します。
+- `licenses/build-packages.txt` はビルド環境の Python とパッケージのバージョン一覧です。ビルド専用のツールも含み、OS 由来の共有ライブラリは列挙していません。
+- HTTPS の検証に使う certifi の証明書バンドルは [Mozilla Public License 2.0](https://www.mozilla.org/en-US/MPL/2.0/) の対象です。ソースは [certifi のリリース履歴](https://pypi.org/project/certifi/#history) から、上記一覧の certifi と同じバージョンを選び、Download files の Source Distribution で取得できます。
+- [PyInstaller のライセンスと例外規定](https://pyinstaller.org/en/stable/license.html) および `licenses/pyinstaller/COPYING.txt` も参照してください。
+- Windows 版の Python に付属する Microsoft のコードには `licenses/Python.txt` の「Additional Conditions for this Windows binary build」が適用されます。再配布時には [Microsoft の再頒布条件](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files?view=msvc-170) を確認してください。Windows 10・11 では OS の [Universal CRT](https://learn.microsoft.com/en-us/cpp/windows/universal-crt-deployment?view=msvc-170) を利用します。
+
 ## KaTeX 0.18.10
 
 `static/katex.js` は端末の VS Code の mermaid-markdown-features に含まれる KaTeX の ES モジュールです。未使用のバンドラ補助モジュールの import を除いて同梱しています。ライセンス表記は VS Code の ThirdPartyNotices.txt の KaTeX 項目に基づきます。

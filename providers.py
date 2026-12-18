@@ -125,6 +125,8 @@ class Providers:
             from cryptography.fernet import Fernet
             self._login().start(request.get("profile"))
             self._clients.pop(mode, None)
+        elif mode == "chatgpt" and action == "cancel":
+            self._login().cancel()
         elif mode in API_NAMES and action == "connect":
             key = request.get("key")
             if (not isinstance(key, str) or not 1 <= len(key) <= 4096 or

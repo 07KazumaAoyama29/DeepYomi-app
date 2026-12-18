@@ -167,6 +167,7 @@ function ratioExample() {
 }
 const modelOption = m => [m.id,m.name || m.id]
 const defaultLabel = () => providerName(config.provider)+'の既定値'
+const reviewEnabled = () => config.generation?.review ?? (config.provider !== 'chatgpt')
 function generationOptions() {
   $('genGear').disabled = !config.ai
   $('reviewSettings').hidden = !config.ai
@@ -175,7 +176,7 @@ function generationOptions() {
   if (!config.ai) return
   const pref = config.generation
   resetGeneration()
-  $('reviewEnabled').checked = pref?.review ?? true
+  $('reviewEnabled').checked = reviewEnabled()
   const review = config.models.find(m=>m.id === (pref?.reviewModel || 'gpt-6.3-astra')) || config.models[0]
   choices($('reviewModel'),config.models.map(modelOption),review.id)
   reviewOptions(pref?.reviewEffort)
@@ -562,7 +563,7 @@ function list() {
   show('topics')
 }
 let previousPage, previousScroll
-$('infoLink').onclick = async () => {
+$('showPrivacy').onclick = $('infoLink').onclick = async () => {
   if (!page || page === 'info' || savingBook) return
   if (page === 'talk' && !await canLeave()) return
   previousPage = page
@@ -694,11 +695,20 @@ function titleDialog(rename = null, message = null) {
   const info = el('p',message ? '元の発言とその前後から問いを提案します。確定すると同じ資料に追加されます。' : rename ? '' : 'この問いが新しい議題になります。')
   const preview = el('small',message?.text || '','preserve')
   const source = selected
-  const apply = modal(rename ? '議題を改名' : message ? '発言から議題を作成' : '議題を追加',[preview,info,title],rename ? '保存' : '追加', async () => {
+  const fields = [preview,info,title]
+  const scoring = el('input')
+  scoring.type = 'checkbox'
+  if (!rename && config.ai && config.provider === 'chatgpt') {
+    const label = el('label')
+    label.append(scoring,' 読書メモと問いをChatGPTに送り、利用枠を使って採点する')
+    fields.push(label)
+  }
+  const apply = modal(rename ? '議題を改名' : message ? '発言から議題を作成' : '議題を追加',fields,rename ? '保存' : '追加', async () => {
     const value = title.value.trim()
     if (!value) throw Error('問いを入力してください。')
     if (rename) return update(rename,{title:value})
     const data = {id:book.id,title:value}
+    if (scoring.checked) data.scoreWithAI = true
     if (message) Object.assign(data,{topic:source,mid:message.id})
     asText('modalError','')
     apply.textContent = '追加中…'
@@ -1085,7 +1095,7 @@ function drawRelated() {
   area.hidden = !area.childElementCount
 }
 async function reviewRelated(target,t) {
-  if (!config.ai || config.generation?.review === false || t.state === '完了' ||
+  if (!config.ai || !reviewEnabled() || t.state === '完了' ||
       !t.messages.some(m=>m.role === 'assistant' && m.status === 'done') ||
       !target.topics.some(x=>!x.hidden && x.state === '未着手' && !x.busy)) return
   const job = {book:target,title:t.title}

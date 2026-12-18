@@ -48,7 +48,7 @@ export function setupProviders(api, onUpdate) {
     $('apiUsage').hidden = !target || !data.ai
     $('apiUsage').textContent = target ? target.name+' · 従量課金' : ''
     $('codexSession').hidden = !codex
-    $('loginActions').hidden = !!(c.connected || c.pending)
+    $('loginActions').hidden = !!(c.connected || c.pending || c.blocked)
     $('cancelLogin').hidden = !c.pending
     $('apiCredentials').hidden = !!c.connected
     $('providerActions').hidden = codex || !!c.pending || !(c.connected || c.account)
@@ -137,7 +137,8 @@ export function setupProviders(api, onUpdate) {
     }
   }
   $('login').onclick = () => run('login', {profile:$('profile').value})
-  $('cancelLogin').onclick = $('disconnect').onclick = () => run('logout')
+  $('cancelLogin').onclick = () => run('cancel')
+  $('disconnect').onclick = () => run('logout')
   $('refreshModels').onclick = () => run('refresh')
   return render
 }

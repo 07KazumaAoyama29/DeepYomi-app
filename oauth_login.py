@@ -180,6 +180,7 @@ class OAuthLogin:
         self.path = Path(home) / "auth.json"
         self.lock = threading.RLock()
         self.pending = self.session = self.cipher = None
+        self.blocked = False
         self.error = ""
         self.data = dict(host=uuid.uuid4().urn, profiles={}, profile="")
         if self.path.exists():
@@ -202,18 +203,25 @@ class OAuthLogin:
                         raise ValueError
                     self.session = session
             except Exception:
-                self.error = "端末のChatGPT登録を読み込めません。保存先とOSの資格情報を確認してください。"
+                self.blocked = True
+                self.error = ("ChatGPT登録を読み込めないため、上書きを停止しました。"
+                              "設定フォルダとOSの資格情報保管庫を確認し、DeepYomiを再起動してください。")
 
     def _save(self):
+        if self.blocked:
+            raise ValueError(self.error)
         data = self.data.copy()
         data.pop("encrypted", None)
         if self.session and self.cipher:
             data["encrypted"] = self.cipher.encrypt(json.dumps(self.session).encode()).decode()
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False) as f:
-            tmp = Path(f.name)
-            f.write(json.dumps(data).encode())
+        stream = tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False)
+        tmp = Path(stream.name)
         try:
+            with stream:
+                stream.write(json.dumps(data).encode())
+                stream.flush()
+                os.fsync(stream.fileno())
             os.replace(tmp, self.path)
             self.data = data
         finally:
@@ -225,11 +233,14 @@ class OAuthLogin:
             return dict(connected=bool(self.session and self.session["plan"]),
                         account=self.session["account"] if self.session else "",
                         profile=self.data["profile"], profiles=profiles,
-                        persistent=bool(self.cipher), pending=self.pending is not None,
+                        persistent=bool(self.session and self.cipher), pending=self.pending is not None,
+                        blocked=self.blocked,
                         error=self.error or (NO_PLAN if self.session and not self.session["plan"] else ""))
 
     def start(self, profile=None):
         with self.lock:
+            if self.blocked:
+                raise ValueError(self.error)
             if self.pending:
                 raise ValueError("ログイン処理中です。")
             client = self.data["profile"] if profile is None else profile
@@ -312,11 +323,17 @@ class OAuthLogin:
             pass
         raise ValueError("ChatGPTの認証を更新できませんでした。時間をおいて再試行してください。")
 
-    def logout(self):
+    def cancel(self):
         with self.lock:
             if self.pending:
                 self.pending.set()
                 self.pending = None
+
+    def logout(self):
+        with self.lock:
+            if self.blocked:
+                raise ValueError(self.error)
+            self.cancel()
             session, self.session = self.session, None
             self.error = ""
             if session and not _revoke(session):

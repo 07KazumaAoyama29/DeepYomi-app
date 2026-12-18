@@ -77,6 +77,27 @@ class ProviderTest(unittest.TestCase):
         self.assertEqual(reopened.mode, "codex")
         self.assertTrue(reopened.models)
 
+    def test_plan_scoring_and_completion_review_require_opt_in(self):
+        self.oauth.status.return_value = dict(connected=True, pending=False)
+        self.reply(dict(models=[dict(visibility="list",slug="gpt-4.1-mini")]))
+        self.change("chatgpt", "refresh")
+        model = "gpt-4.1-mini"
+        self.req("update", topic=self.tid, model=model, effort="auto")
+        self.reply(events(completed("春です")))
+        self.send("いつ？")
+        self.req("update", topic=self.tid, state="完了")
+        self.conn.request.reset_mock()
+        self.req("add", title="ほかの季節は？")
+        self.req("reviewRelated", topic=self.tid)
+        self.conn.request.assert_not_called()
+        self.reply(events(completed('{"score":4}')))
+        added = self.req("add", title="夏なら？", scoreWithAI=True)
+        self.assertEqual(added["topics"][-1]["score"], 4)
+        self.req("setGeneration", scope="review", review=True, reviewModel=model, reviewEffort="auto")
+        self.reply(events(completed('{"matches":[]}')))
+        self.req("reviewRelated", topic=self.tid)
+        self.assertEqual(self.conn.request.call_count, 2)
+
     def test_switch_and_resume(self):
         self.req("saveChatInstructions", text="引用と解釈を区別", previous="")
         self.change("codex")
@@ -153,6 +174,9 @@ class ProviderTest(unittest.TestCase):
         self.oauth.status.return_value = dict(connected=False,pending=True)
         with self.assertRaisesRegex(ValueError, "ログイン"):
             self.change("api")
+        self.change("chatgpt", "cancel")
+        self.oauth.cancel.assert_called_once()
+        self.oauth.logout.assert_not_called()
         self.oauth.status.return_value = dict(connected=False,pending=False)
         self.lab.pending = 1
         with self.assertRaisesRegex(ValueError, "AI 処理中"):

@@ -24,7 +24,11 @@ def _http_error(status, mode):
     if status == 401:
         return "ChatGPT に再ログインしてください。" if mode == "chatgpt" else f"{name} キーを確認してください。"
     if status == 429:
+        if mode == "chatgpt":
+            return "ChatGPT の利用上限に達した可能性があります。「利用状況を管理」でプランとアプリの上限を確認し、時間を置いて再試行してください。"
         return f"{name} の利用上限・残高を確認し、時間を置いて再試行してください。"
+    if mode == "chatgpt" and status == 403:
+        return "ChatGPT が要求を許可しませんでした（403）。アカウント・利用地域・ワークスペースの制限と連携の権限を確認してください。"
     if status in (400, 403, 404, 422):
         return f"{name} が要求を受け付けませんでした（{status}）。キー・権限・モデル・Thinking・検索・入力の長さを確認してください。"
     return f"{name} に接続できませんでした（{status}）。時間を置いて再試行してください。"

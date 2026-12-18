@@ -22,6 +22,7 @@ generation-*.json
 provider.json
 cli-check.json
 auth.json
+chat-instructions.json
 *.log
 *.sqlite*
 docs/ui-reference.html

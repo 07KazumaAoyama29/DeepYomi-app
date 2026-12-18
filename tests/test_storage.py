@@ -473,6 +473,39 @@ class StorageTests(unittest.TestCase):
         self.store.save_output(bid, "変更後", revision)
         self.assertEqual(self.store.get(bid)["output"], "変更後")
 
+    def test_conflicting_backup_keeps_both_files(self):
+        book = self.create()
+        bid = book["id"]
+        revision = self.store.save_output(bid, "元の版", book["revision"])
+        backup = self.library / book["folderName"] / "backups" / (revision + ".md")
+        backup.write_bytes("別の保存内容".encode())
+        with self.assertRaisesRegex(ValueError, "バックアップ"):
+            self.store.save_output(bid, "自動保存", revision)
+        self.assertEqual(self.store.get(bid)["output"], "元の版")
+        self.assertEqual(self.store.preview(bid, revision), "別の保存内容")
+
+    def test_external_edit_during_save_is_not_accepted_as_our_revision(self):
+        # 同期アプリなどによる変更を、バックアップ直後と正本置換直後に再現。
+        replace = os.replace
+        for after in ("backup", "output"):
+            with self.subTest(after=after):
+                book = self.create()
+                bid = book["id"]
+                revision = self.store.save_output(bid, "元の版", book["revision"])
+                folder = self.library / book["folderName"]
+                output = folder / "output.md"
+                trigger = output if after == "output" else folder / "backups" / (revision + ".md")
+
+                def sync(src, dest):
+                    replace(src, dest)
+                    if Path(dest) == trigger:
+                        output.write_bytes("外部の変更".encode())
+
+                with patch("storage.os.replace", side_effect=sync), self.assertRaisesRegex(ValueError, "退避"):
+                    self.store.save_output(bid, "編集画面の原稿", revision)
+                self.assertEqual(self.store.get(bid)["output"], "外部の変更")
+                self.assertEqual(self.store.preview(bid, revision), "元の版")
+
     def test_quote_links_follow_saved_versions(self):
         b = self.create()
         bid = b["id"]

@@ -492,7 +492,7 @@ AIの回答や考察中のAI引用は読者の意見と区別。思考の深化�
         source = find(book["topics"], tid)
         candidates = [t for t in book["topics"] if self.eligible(t)]
         messages = [[m["role"], m["text"]] for m in source["messages"] if m["status"] == "done"]
-        if (not prefs.get("review", True) or source["state"] != "完了" or source["busy"]
+        if (not prefs.get("review", self.provider != "chatgpt") or source["state"] != "完了" or source["busy"]
                 or not candidates or not any(role == "assistant" for role, _ in messages)):
             return dict(matches=[])
         self.require_ai()
@@ -531,7 +531,7 @@ AIの回答や考察中のAI引用は読者の意見と区別。思考の深化�
         if action == "add":
             item = make_topic(b, data["title"], "derived" if parent else "self", self.ai.models,
                               manual=not parent, parent=parent)
-            if self.ai.models:
+            if self.ai.models and (self.provider != "chatgpt" or data.get("scoreWithAI") is True):
                 try:
                     item["score"] = score(self.ai.ask(limited(RUBRIC + dump([b["memo"], item["title"]])),
                                                       schema=schema(score=SCORE))["score"])

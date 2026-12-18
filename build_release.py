@@ -17,22 +17,41 @@ ASSETS = ("app.js", "index.html", "katex.js", "marked.js", "notes.js", "preview.
 
 def notices(folder):
     """Copy packaged dependency notices from the dedicated build environment."""
+    for file in ("LICENSE", "THIRD_PARTY.md"):
+        shutil.copyfile(ROOT / file, folder / file)
     destination = folder / "licenses"
     destination.mkdir()
-    for dist in distributions():
+    packages = [f"Python {platform.python_version()}"]
+    prefix = Path(sys.prefix).resolve()
+    for dist in sorted(distributions(), key=lambda d: d.name.lower()):
+        packages.append(f"{dist.name} {dist.version}")
         for file in dist.files or ():
-            if file.name.lower().startswith(("license", "copying", "notice", "copyright")):
-                src = Path(dist.locate_file(file))
-                if src.is_file() and src.resolve().is_relative_to(Path(sys.prefix).resolve()):
-                    dest = destination / dist.name / src.name
-                    dest.parent.mkdir(exist_ok=True)
-                    shutil.copyfile(src, dest)
+            path = Path(file)
+            license_dir = path.parts[0].endswith(".dist-info") and path.parts[1:2] == ("licenses",)
+            if not license_dir and not file.name.lower().startswith(("license", "copying", "notice", "copyright", "authors")):
+                continue
+            src = Path(dist.locate_file(file))
+            if not src.is_file() or not src.resolve().is_relative_to(prefix):
+                continue
+            # Preserve vendored notices with identical names, e.g. setuptools/_vendor/*/LICENSE.
+            if path.parts[0].endswith(".dist-info") and path.parts[1:-1] in ((), ("licenses",)):
+                path = Path(file.name)
+            dest = destination / dist.name / path
+            if not dest.resolve().is_relative_to(destination.resolve()):
+                raise ValueError("Invalid notice path")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dest)
+    (destination / "build-packages.txt").write_text("\n".join(packages) + "\n", encoding="utf-8")
+    python = f"python{sys.version_info.major}.{sys.version_info.minor}"
     for license_file in (Path(sys.base_prefix) / "LICENSE.txt",
-                         Path(sys.base_prefix) / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "LICENSE.txt",
-                         Path("/usr/share/doc/python3.12/copyright")):
+                         Path(sys.base_prefix) / "lib" / python / "LICENSE.txt",
+                         Path("/usr/share/doc") / python / "copyright",
+                         Path("/usr/share/doc") / f"lib{python}-stdlib" / "copyright"):
         if license_file.is_file():
             shutil.copyfile(license_file, destination / "Python.txt")
             break
+    else:
+        raise FileNotFoundError("Python license not found in the build environment")
 
 
 def main():
@@ -52,11 +71,19 @@ def main():
                    "--specpath", str(base), "--collect-all", "keyring",
                    "--collect-data", "certifi", "--collect-data", "jsonschema_specifications",
                    "--copy-metadata", "keyring"]
+        # The app uses the browser for input, not the interactive Python console.
+        if system == "Linux":
+            command.extend(["--exclude-module", "readline"])
         for resource in ("AGENTS.md", "skills/別の視点/SKILL.md", *("static/" + f for f in ASSETS)):
             command.extend(["--add-data", f"{ROOT / resource}:{Path(resource).parent.as_posix()}"])
         subprocess.run([*command, str(ROOT / "server.py")], check=True, cwd=ROOT)
         app = base / "dist" / "DeepYomi"
-        for file in ("THIRD_PARTY.md", "VERSION", "START.md"):
+        if windows:
+            # Windows 10/11 use the operating system's Universal CRT. Test the
+            # actual distribution tree without the SDK's app-local copies.
+            app = shutil.copytree(app, base / "package" / "DeepYomi",
+                                  ignore=shutil.ignore_patterns("ucrtbase.dll", "api-ms-win-*.dll"))
+        for file in ("VERSION", "START.md"):
             shutil.copyfile(ROOT / file, app / file)
         if not windows:
             launcher = app / "DeepYomi.command"

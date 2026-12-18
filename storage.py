@@ -104,7 +104,7 @@ def _child(parent, name):
     return path
 
 
-def _atomic(path, data):
+def _atomic(path, data, *, before_replace=None):
     stream = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
     tmp = Path(stream.name)
     try:
@@ -112,6 +112,8 @@ def _atomic(path, data):
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
+        if before_replace is not None:
+            before_replace()
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
@@ -690,18 +692,34 @@ class Store:
             raise ValueError("考察の本文が不正です。")
         folder = self._folder(book_id)
         before, current = _current(folder)
+        conflict = "新しい保存版があります。編集中の文章を退避し、再読み込みしてください。"
         if revision != current:
             if output == before:
                 return current  # 保存成功後に通信だけが途切れた場合
-            raise ValueError("新しい保存版があります。編集中の文章を退避し、再読み込みしてください。")
+            raise ValueError(conflict)
         if output == before:
             return current
         backup = _child(_child(folder, "backups"), current + ".md")
-        _atomic(backup, before.encode("utf-8"))
+        previous_bytes = before.encode("utf-8")
+        # 前回の保存が正本の置換直前で失敗した場合は同じ退避版を再利用する。
+        try:
+            if backup.read_bytes() != previous_bytes:
+                raise ValueError("同じ版のバックアップと内容が異なります。編集中の文章を退避し、保存先を確認してください。")
+        except FileNotFoundError:
+            _atomic(backup, previous_bytes)
         if links:
             _write_json(self._index_path(folder, output), links)
-        _atomic(_child(folder, "output.md"), output.encode("utf-8"))
-        return _current(folder)[1]
+
+        # バックアップや一時ファイルの書き込み中に同期された変更を検出する。
+        def check_revision():
+            if _current(folder)[1] != current:
+                raise ValueError(conflict)
+
+        _atomic(_child(folder, "output.md"), output.encode("utf-8"), before_replace=check_revision)
+        saved, new_revision = _current(folder)
+        if saved != output:  # 外部の変更を次の自動保存の基準にしない。
+            raise ValueError(conflict)
+        return new_revision
 
     def backups(self, book_id):
         folder = _child(self._folder(book_id), "backups")
