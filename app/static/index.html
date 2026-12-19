@@ -327,7 +327,11 @@
             </div>
             <div id="codexSession">
               <label><input id="fresh" type="checkbox"> 新規セッションで続ける</label>
-              <p>通常はオフ。以前の対話を再開できないときに、この議題の確定済みの会話を新しいCodexセッションに渡します。履歴は残ります。</p>
+              <p>以前の対話を再開できないときに使います。長い場合は直近の確定発言を優先します。対話ログには全文が残ります。</p>
+            </div>
+            <div id="compactOptions" hidden>
+              <label><input id="compactHistory" type="checkbox" aria-describedby="compactHint"> この議題で履歴の圧縮を試す</label>
+              <p id="compactHint">長い対話で OpenAI の圧縮機能を使います。利用枠や料金に影響する場合があります。対応は未確認です。対話ログは全文残り、画面の再読み込みで設定はオフに戻ります。</p>
             </div>
             <div id="instructionError" role="alert" class="error"></div>
             <div class="row">
@@ -404,7 +408,7 @@
   <div id="analysisBox" hidden><h3 id="analysisHeading"></h3><div id="analysisBody"></div></div>
 </dialog>
 <dialog id="modal"><div id="modalBody"></div><div id="modalError" role="alert" class="error"></div><div id="actions" class="row"></div></dialog>
-<div id="toast" role="alert" hidden></div>
+<div id="toast" role="alert" popover="manual" hidden></div>
 <dialog id="welcomePlan" aria-labelledby="welcomeTitle">
   <h2 id="welcomeTitle">ChatGPTプランに接続しました</h2>
   <p>DeepYomiでのAI利用には、ChatGPTプランの利用枠やクレジットを使います。<a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">ChatGPTの設定</a>で利用状況を管理できます。</p>

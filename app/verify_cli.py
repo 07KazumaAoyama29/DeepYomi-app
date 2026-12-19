@@ -12,6 +12,7 @@ from PIL import Image
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
+from ai_errors import AIError
 from codex_bridge import Codex, STAMP, Stopped, check_login, fingerprint
 from reading import GEN, EXTRACT
 
@@ -143,5 +144,5 @@ if __name__ == "__main__":
         verify("--basic" in sys.argv)
         print("確認完了。DeepYomi を再起動してください。")
     except Exception as e:
-        message = str(e) if type(e) is ValueError else type(e).__name__
+        message = str(e) if type(e) in (ValueError, AIError) else type(e).__name__
         sys.exit("未確認のため、新しい確認記録は作成しません。 " + message)

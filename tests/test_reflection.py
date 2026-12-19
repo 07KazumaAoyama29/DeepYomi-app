@@ -2,6 +2,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from ai_errors import AIError
 from test_reading import build
 
 
@@ -112,10 +113,27 @@ class ReflectionTest(unittest.TestCase):
         self.assertEqual(self.save(2),result)
         topics[0]["messages"][1]["text"] = "冒頭" + "長"*120000 + "末尾"
         self.lab.store.save_topics(self.bid,topics)
-        self.assertTrue(self.analyze(2)["limited"])
-        self.assertLessEqual(len(calls[-1]),100000)
+        self.assertFalse(self.analyze(2)["limited"])
+        self.assertIn(topics[0]["messages"][1]["text"],calls[-1])
+        topics[0]["messages"][1]["text"] = "冒頭" + "長\n"*600_000 + "末尾"
+        self.lab.store.save_topics(self.bid,topics)
+        self.assertTrue(self.analyze(3)["limited"])
+        self.assertGreater(len(calls[-1]),980_000)
+        self.assertLessEqual(len(calls[-1]),1_000_000)
+        self.assertIn("冒頭",calls[-1])
         self.assertIn("末尾",calls[-1])
-        self.assertEqual(self.save(3, workRating=3)["analysis"],"結果")
+        self.assertIn("非表示の専用タイトル",calls[-1])
+        self.assertEqual(self.save(4, workRating=3)["analysis"],"結果")
+
+    def test_clipped_reflection_keeps_failure_and_limit_notice(self):
+        self.save(impression="長" * 1_000_001)
+        def fail(prompt, **kwargs):
+            raise AIError("network", "接続失敗")
+        self.lab.ai.ask = fail
+        with self.assertRaises(AIError) as err:
+            self.analyze()
+        self.assertEqual(err.exception.details()["limit"], 1_000_000)
+        self.assertEqual(err.exception.code, "network")
 
     def test_web_opt_in_and_sources(self):
         self.lab.dispatch("saveBook",dict(id=self.bid,memo="元のメモ",source="登録した本文",

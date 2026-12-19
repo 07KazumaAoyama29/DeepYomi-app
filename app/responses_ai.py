@@ -6,8 +6,9 @@ import re
 import threading
 from urllib.parse import urlsplit
 
-from vendor_http import request, events, structured
+from vendor_http import request, events, structured, vendor_error
 from ai_contract import RESELECT, Stopped
+from ai_errors import AIError
 
 
 POLICY = Path(__file__).with_name("AGENTS.md")
@@ -67,7 +68,40 @@ def _cited_text(part):
     return text
 
 
-def _stream(response, emit, stop):
+def _compaction_tail(output):
+    """A self-contained prefix for stateless replay, never part of the displayed answer."""
+    for index in reversed(range(len(output))):
+        if output[index]["type"] == "compaction":
+            break
+    else:
+        return None
+    tail = output[index:]
+    for item in tail:
+        kind = item["type"]
+        if item.get("status", "completed") != "completed":
+            return None
+        if kind in ("compaction", "reasoning"):
+            encrypted = item.get("encrypted_content")
+            if not isinstance(encrypted, str) or not encrypted.strip():
+                return None
+        elif kind == "message":
+            if (item.get("role") != "assistant" or not item.get("content")
+                    or any(p["type"] != "output_text" or not isinstance(p.get("text"), str)
+                           for p in item["content"])):
+                return None
+        elif kind == "configuration_update":
+            if item.get("tools") or not any(isinstance(item.get(k), dict) for k in ("reasoning", "text")):
+                return None
+        elif kind == "web_search_call":
+            if not item.get("id") or (item.get("action") is not None and not isinstance(item["action"], dict)):
+                return None
+        else:
+            # Do not carry unknown tool calls or partial streams into the next turn.
+            return None
+    return tail
+
+
+def _stream(response, emit, stop, mode):
     draft, searched = "", False
     items, texts = {}, {}
     for event in events(response, stop):
@@ -87,11 +121,12 @@ def _stream(response, emit, stop):
             searched = True
             emit("progress", "回答を作成中")
         elif kind in ("response.failed", "response.incomplete", "error"):
-            raise ValueError(STREAM_ERROR)
+            result = event.get("response") or event
+            raise vendor_error(mode, detail=result.get("error") or result)
         elif kind == "response.completed":
             result = event["response"]
             if result.get("status") != "completed" or result.get("error"):
-                raise ValueError(STREAM_ERROR)
+                raise vendor_error(mode, detail=result.get("error"))
             parts = []
             # ChatGPT plan streams may omit the final output snapshot.
             # Only use earlier events after a successful terminal event.
@@ -109,10 +144,12 @@ def _stream(response, emit, stop):
             if not answer.strip():
                 answer = "\n\n".join(texts[i] for i in sorted(texts)) or draft
             if not answer.strip():
-                raise ValueError(STREAM_ERROR)
+                raise AIError("protocol", STREAM_ERROR)
             emit("search", searched)
-            return answer, searched
-    raise ValueError(STREAM_ERROR)
+            # A delta-only answer cannot be placed before or after a compaction
+            # item reliably. Keep local history instead of dropping that answer.
+            return answer, searched, output if parts else []
+    raise AIError("network", "回答の受信が途中で終了しました。接続を確認してください。", uncertain=True)
 
 
 class ResponsesAI:
@@ -129,7 +166,7 @@ class ResponsesAI:
             items = json.load(response)["models" if self.mode == "chatgpt" else "data"]
             models = [m for item in items if (m := _model(item,self.mode))]
         if not models:
-            raise ValueError("利用できる読書対話用モデルがありません。アカウントの権限を確認してください。")
+            raise AIError("model_unavailable", "利用できる読書対話用モデルがありません。アカウントの権限を確認してください。")
         if self.mode == "api":
             # Prefer a cost-efficient alias over an arbitrary snapshot.
             preferred = ("gpt-6-luna", "gpt-5.4-mini", "gpt-5-mini", "gpt-4.1-mini")
@@ -140,14 +177,14 @@ class ResponsesAI:
         return models
 
     def ask(self, prompt, *, model="", effort="", session=None, images=(), schema=None,
-            stop=None, emit=lambda *_: None, persistent=False, probe_dir=None):
+            stop=None, emit=lambda *_: None, persistent=False, probe_dir=None, compact_input=None):
         # No remote session and no implicit transfer of the user's global Codex instructions.
         stop = stop or threading.Event()
         if stop.is_set():
             raise Stopped()
         choice = next((m for m in self.models if not model or m["id"] == model), None)
         if not choice or effort and effort not in choice["efforts"]:
-            raise ValueError(RESELECT)
+            raise AIError("model_unavailable", RESELECT)
         if images and not choice["images"]:
             raise ValueError("このモデルは画像を参照できません。モデルを変更してください。")
         content = [dict(type="input_text", text=prompt)]
@@ -160,6 +197,11 @@ class ResponsesAI:
         body = dict(model=choice["id"], store=False, stream=True,
                     instructions=POLICY.read_text(encoding="utf8"),
                     input=[dict(role="user", content=content)])
+        compact = isinstance(compact_input, list) and schema is None
+        if compact:
+            body["input"] = compact_input + body["input"]
+            body["context_management"] = [dict(type="compaction", compact_threshold=20000)]
+            body["include"] = ["reasoning.encrypted_content"]
         effort = effort or choice["default"]
         if effort != "auto":
             body["reasoning"] = dict(effort=effort)
@@ -173,7 +215,11 @@ class ResponsesAI:
         else:
             body["instructions"] += "\n今回は外部検索を行わず、提供された情報を使って回答する。"
         with request(self.mode, self.token, "POST", "/v1/responses", body, stop) as response:
-            answer, searched = _stream(response, emit, stop)
+            answer, searched, output = _stream(response, emit, stop, self.mode)
+        if compact and not stop.is_set():
+            tail = _compaction_tail(output)
+            if tail:
+                emit("compaction", tail)
         if schema:
             return structured(answer, schema)
         if not no_search and not searched and re.search(r"検索|調査|調べて|出典|裏付け|ファクトチェック|ウェブ|web\b|search\b|最新情報", question, re.I):

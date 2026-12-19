@@ -683,6 +683,20 @@ class Store:
     def save_topics(self, book_id, topics):
         _write_json(_child(self._folder(book_id), "topics.json"), topics)
 
+    def save_partial(self, book_id, topic_id, answer_id, text):
+        # The caller holds the library lock. Merge into the latest topics so
+        # another discussion's answer or a simultaneous edit isn't rolled back.
+        folder = self._folder(book_id)
+        topics = _topics(folder)
+        for topic in topics:
+            if topic["id"] == topic_id and topic["busy"]:
+                last = topic["messages"][-1]
+                if last.get("id") == answer_id and last["status"] == "running":
+                    last["text"] = text
+                    _write_json(_child(folder, "topics.json"), topics)
+                    return
+        raise ValueError("途中保存の対象が変更されています。")
+
     @staticmethod
     def _index_path(folder, output):
         backups = _child(folder, "backups")

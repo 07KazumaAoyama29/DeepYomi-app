@@ -121,8 +121,74 @@ class ProtocolTests(unittest.TestCase):
         c = bridge.Client.__new__(bridge.Client)
         c.write = MagicMock()
         c.call = MagicMock(side_effect=[{},dict(account=dict(type="apiKey"))])
-        with self.assertRaises(ValueError):
+        with self.assertRaises(bridge.AIError) as caught:
             c.initialize()
+        self.assertEqual(caught.exception.code, "auth_required")
+
+    def test_resume_distinguishes_missing_thread_from_other_failures(self):
+        for error, code in [
+            (dict(message="no rollout found for thread id private"), "session_missing"),
+            (dict(message="thread not found: private"), "session_missing"),
+            (dict(message="private", data=dict(codexErrorInfo="unauthorized")), "auth_required"),
+            (dict(message="private", data=dict(codexErrorInfo="serverOverloaded")), "service"),
+            (dict(message="private"), "request"),
+        ]:
+            c = bridge.Client.__new__(bridge.Client)
+            c.seq = 0
+            c.write = MagicMock()
+            c.read = MagicMock(return_value=dict(id=1, error=error))
+            with self.assertRaises(bridge.AIError) as caught:
+                c.call("thread/resume", threadId="private")
+            self.assertEqual(caught.exception.code, code)
+            self.assertFalse(caught.exception.uncertain)
+            self.assertNotIn("private", str(caught.exception))
+            c.write.assert_called_once()
+
+    def test_turn_failure_uses_only_active_error_code(self):
+        for info, code in [
+            ("contextWindowExceeded", "input_too_long"),
+            ("usageLimitExceeded", "rate_limit"),
+            ("modelNotFound", "model_unavailable"),
+            ("unauthorized", "auth_required"),
+            ("serverOverloaded", "service"),
+            (dict(responseStreamDisconnected=dict(httpStatusCode=None)), "network"),
+            (dict(httpConnectionFailed=dict(httpStatusCode=403)), "permission"),
+            (dict(responseTooManyFailedAttempts=dict(httpStatusCode=429)), "rate_limit"),
+            (dict(unknown="private"), "request"),
+        ]:
+            c = bridge.Client.__new__(bridge.Client)
+            failure = dict(message="private", codexErrorInfo=info)
+            c.pending = [dict(method="turn/completed", params=dict(threadId="A",
+                         turn=dict(id="T",status="failed",error=failure)))]
+            with self.assertRaises(bridge.AIError) as caught:
+                c.stream("A", "T", lambda *_:None)
+            self.assertEqual(caught.exception.code, code)
+            self.assertEqual(caught.exception.uncertain, code == "network")
+            self.assertNotIn("private", str(caught.exception))
+
+        c.pending = [dict(method="error", params=dict(threadId="A", turnId=tid, willRetry=retry,
+                          error=dict(codexErrorInfo=info))) for tid, retry, info in [
+                          ("T",False,"contextWindowExceeded"), ("other",False,"unauthorized"),
+                          ("T",True,"serverOverloaded")]]
+        c.pending.append(dict(method="turn/completed", params=dict(threadId="A",
+                         turn=dict(id="T",status="failed"))))
+        with self.assertRaises(bridge.AIError) as caught:
+            c.stream("A", "T", lambda *_:None)
+        self.assertEqual(caught.exception.code, "input_too_long")
+
+    def test_cli_pipe_closes_before_or_after_turn(self):
+        for method in ("initialize", "turn/start"):
+            c = bridge.Client.__new__(bridge.Client)
+            c.seq = 0
+            c.write = MagicMock()
+            c.deadline = float("inf")
+            c.stop = threading.Event()
+            c.events = MagicMock()
+            c.events.get.return_value = None
+            with self.assertRaises(bridge.AIError) as caught:
+                c.call(method)
+            self.assertEqual(caught.exception.uncertain, method == "turn/start")
+            c.write.assert_called_once()
 
     def test_thread_tool_status(self):
         c = MagicMock()
@@ -189,6 +255,7 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual(calls[0].args[0],"thread/resume")
             self.assertEqual(calls[0].kwargs["threadId"],"B")
             self.assertEqual(calls[0].kwargs["config"]["web_search"],"live")
+            self.assertNotIn("model_auto_compact_token_limit", calls[0].kwargs["config"])
             self.assertEqual(calls[2].args[0],"turn/start")
             self.assertEqual(calls[2].kwargs["effort"],"high")
             self.assertEqual(calls[2].kwargs["environments"],[])
@@ -208,6 +275,29 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(c.stream("A","T",lambda *x:events.append(x)),("回答",True))
         self.assertEqual(events[0],("progress","Web 検索中"))
         self.assertIn(("text","回"),events)
+
+    def test_compaction_only_marks_completion_in_the_active_turn(self):
+        def item(phase, thread="A", turn="T"):
+            return dict(method="item/"+phase, params=dict(threadId=thread, turnId=turn,
+                        item=dict(type="contextCompaction", id="ctx")))
+
+        client = bridge.Client.__new__(bridge.Client)
+        client.pending = [
+            item("completed", thread="B"), item("completed", turn="previous"),
+            item("started"), item("completed"),
+            dict(method="item/agentMessage/delta", params=dict(threadId="A", turnId="T", itemId="1", delta="回答")),
+            dict(method="turn/completed", params=dict(threadId="A", turn=dict(id="T",status="completed")))]
+        events = []
+        self.assertEqual(client.stream("A", "T", lambda *args: events.append(args)), ("回答", False))
+        self.assertEqual(events, [("progress", "Codex が対話の文脈を圧縮中"), ("compacted", True),
+                                  ("progress", "回答を作成中"), ("text", "回答")])
+
+        client.pending = [item("started"), dict(method="turn/completed",
+                          params=dict(threadId="A", turn=dict(id="T", status="failed")))]
+        events.clear()
+        with self.assertRaisesRegex(ValueError, "完了"):
+            client.stream("A", "T", lambda *args: events.append(args))
+        self.assertNotIn(("compacted", True), events)
 
     def test_stop_protocol(self):
         c = bridge.Client.__new__(bridge.Client)

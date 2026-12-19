@@ -18,6 +18,7 @@ import threading
 import time
 import tomllib
 from ai_contract import RESELECT, Stopped
+from ai_errors import AIError
 from app_paths import CONFIG_DIR as HOME
 
 STAMP = HOME / "cli-check.json"
@@ -27,6 +28,45 @@ DISABLED = ("shell_tool", "unified_exec", "apps", "multi_agent", "multi_agent_v2
             "in_app_browser", "multi_environment_mcp")
 START_FAILURE = "Codex を初期化できません。通常権限で CLI の状態と保存領域を確認してください。"
 SESSION = "セッションを再開できません。履歴は残っています。再試行または新規セッションを選択してください。"
+LOGIN = "Codex CLI で ChatGPT にログインし、接続を再確認してください。"
+
+
+def _failure(error, fallback, *, sent, resume=None):
+    """Use CodexErrorInfo when available. Never forward diagnostic text or details."""
+    error = error if isinstance(error, dict) else {}
+    data = error.get("data")
+    info = (data if isinstance(data, dict) else error).get("codexErrorInfo")
+    status = None
+    if isinstance(info, dict) and len(info) == 1:
+        kind, details = next(iter(info.items()))
+        if kind in ("httpConnectionFailed", "responseStreamConnectionFailed",
+                    "responseStreamDisconnected", "responseTooManyFailedAttempts"):
+            if isinstance(details, dict):
+                status = details.get("httpStatusCode")
+            if not status or status == 408:
+                return AIError("network", "Codex の通信が中断しました。接続を確認してください。",
+                               uncertain=sent)
+    if info == "unauthorized" or status == 401:
+        return AIError("auth_required", LOGIN)
+    if status == 403:
+        return AIError("permission", "Codex の利用権限を確認してください。")
+    if info == "contextWindowExceeded" or status == 413:
+        return AIError("input_too_long", "Codex の入力上限を超えました。本文・添付を減らすか、新しい議題で続けてください。")
+    if info in ("usageLimitExceeded", "rateLimitExceeded", "sessionBudgetExceeded",
+                "apiKeySpendLimitExceeded", "projectSpendLimitExceeded",
+                "organizationSpendLimitExceeded", "gatewaySpendLimitExceeded") or status == 429:
+        return AIError("rate_limit", "Codex の利用上限を確認し、時間を置いて再試行してください。")
+    if info == "modelNotFound":
+        return AIError("model_unavailable", RESELECT)
+    if (info in ("serverOverloaded", "internalServerError", "flexUnavailable", "policyCapacityUnavailable")
+            or isinstance(status, int) and 500 <= status < 600):
+        return AIError("service", "Codex のサービスが応答できません。時間を置いて再試行してください。",
+                       uncertain=sent and status in (502, 504))
+    # Some CLI versions identify a missing local rollout only in the RPC message.
+    if resume and error.get("message") in ("thread not found", f"thread not found: {resume}",
+                                           f"no rollout found for thread id {resume}"):
+        return AIError("session_missing", SESSION)
+    return AIError("request", fallback)
 
 
 def _search_path():
@@ -97,7 +137,7 @@ def check_login():
                               env=clean_env(), creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     login = run("login", "status")
     if login.returncode or b"logged in using chatgpt" not in (login.stdout + login.stderr).lower():
-        raise ValueError("既存の ChatGPT ログインを確認できません。AI を停止しています。")
+        raise AIError("auth_required", LOGIN)
     return run("--version").stdout.decode().strip()
 
 
@@ -184,6 +224,7 @@ class Client:
                                         creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         self.events = queue.Queue()
         self.seq = 0
+        self.turn_sent = False
         self.pending = []
         self.pump = threading.Thread(target=self._pump, daemon=True)
         self.pump.start()
@@ -228,11 +269,13 @@ class Client:
             except queue.Empty:
                 continue
             if not event:
-                raise ValueError(START_FAILURE)
+                if self.turn_sent:
+                    raise AIError("protocol", "Codex との通信が中断しました。", uncertain=True)
+                raise AIError("protocol", START_FAILURE)
             if "method" in event and "id" in event:
                 raise ValueError("CLI が追加の操作を要求したため、許可せず停止しました。")
             return event
-        raise ValueError("Codex がタイムアウトしました。再試行してください。")
+        raise AIError("protocol", "Codex がタイムアウトしました。", uncertain=self.turn_sent)
 
     def write(self, obj):
         self.process.stdin.write(json.dumps(obj, ensure_ascii=False).encode() + b"\n")
@@ -240,13 +283,19 @@ class Client:
 
     def call(self, method, **params):
         self.seq += 1
-        self.write(dict(method=method, id=self.seq, params=params))
+        self.turn_sent = method == "turn/start"
+        try:
+            self.write(dict(method=method, id=self.seq, params=params))
+        except OSError:
+            raise AIError("protocol", "Codex との通信が中断しました。", uncertain=self.turn_sent) from None
         while True:
             event = self.read()
             if event.get("id") == self.seq:
                 if "error" in event:
-                    raise ValueError(SESSION if method == "thread/resume" else
-                                     f"Codex 処理失敗 ({method})。接続・モデル・利用上限を確認してください。")
+                    resume = params.get("threadId") if method == "thread/resume" else None
+                    raise _failure(event["error"], SESSION if resume else
+                                   "Codex 処理失敗。接続・モデル・利用上限を確認してください。",
+                                   sent=self.turn_sent, resume=resume)
                 return event["result"]
             if method == "turn/start":
                 self.pending.append(event)
@@ -257,7 +306,7 @@ class Client:
         self.write(dict(method="initialized"))
         account = self.call("account/read", refreshToken=False)["account"]
         if not account or account["type"] != "chatgpt":
-            raise ValueError("ChatGPT 認証を確認できません。")
+            raise AIError("auth_required", LOGIN)
         models = self.call("model/list", includeHidden=False)["data"]
         return [dict(id=m["model"], efforts=[o["reasoningEffort"] for o in m["supportedReasoningEfforts"]],
                      default=m["defaultReasoningEffort"], images="image" in m["inputModalities"])
@@ -267,12 +316,15 @@ class Client:
     def stream(self, sid, turn, emit):
         parts = {}
         searched = False
+        failure = None
         try:
             while True:
                 e = self.pending.pop(0) if self.pending else self.read()
                 method, p = e.get("method"), e.get("params", {})
                 if p.get("threadId") != sid or p.get("turnId", turn) != turn:
                     continue
+                if method == "error" and p.get("willRetry") is False and p.get("turnId") == turn:
+                    failure = p.get("error")
                 if method == "item/agentMessage/delta":
                     key = p["itemId"]
                     parts[key] = parts.get(key, "") + p["delta"]
@@ -286,17 +338,27 @@ class Client:
                     elif kind == "agentMessage" and method == "item/completed":
                         parts[item["id"]] = item["text"]
                         emit("text", "\n\n".join(parts.values()))
-                    elif kind not in ("userMessage", "reasoning", "agentMessage", "plan", "contextCompaction"):
-                        raise ValueError("許可していないツールを検出したため停止しました。")
                     elif kind == "contextCompaction":
-                        emit("progress", "文脈を圧縮中。過去の発言は一部未参照の可能性があります。")
+                        # Codex owns the thread. Observe its compaction without
+                        # starting another turn or changing the model threshold.
+                        if method == "item/started":
+                            emit("progress", "Codex が対話の文脈を圧縮中")
+                        else:
+                            emit("compacted", True)
+                            emit("progress", "回答を作成中")
+                    elif kind not in ("userMessage", "reasoning", "agentMessage", "plan"):
+                        raise ValueError("許可していないツールを検出したため停止しました。")
                 if method == "turn/completed" and p["turn"]["id"] == turn:
                     if p["turn"]["status"] != "completed" or not any(parts.values()):
-                        raise ValueError("回答を完了できません。利用上限・モデル・接続を確認してください。")
+                        raise _failure(p["turn"].get("error") or failure,
+                                       "回答を完了できません。利用上限・モデル・接続を確認してください。", sent=True)
                     return "\n\n".join(parts.values()), searched
         except Stopped:
             self.seq += 1
-            self.write(dict(id=self.seq, method="turn/interrupt", params=dict(threadId=sid, turnId=turn)))
+            try:
+                self.write(dict(id=self.seq, method="turn/interrupt", params=dict(threadId=sid, turnId=turn)))
+            except OSError:
+                pass  # A closed pipe must not turn cancellation into a failed request.
             try:
                 self.process.wait(.5)
             except subprocess.TimeoutExpired:
@@ -334,7 +396,7 @@ class Codex:
                     self.models = models
                 choice = next((m for m in models if not model or m["id"] == model), None)
                 if not choice or effort and effort not in choice["efforts"]:
-                    raise ValueError(RESELECT)
+                    raise AIError("model_unavailable", RESELECT)
                 if images and not choice["images"]:
                     raise ValueError("このモデルは画像を参照できません。モデルを変更してください。")
                 model, effort = choice["id"], effort or choice["default"]
@@ -367,7 +429,7 @@ class Codex:
                 if t.get("environments") != []:
                     raise ValueError("CLI の隔離を確認できません。実行環境の無効化が未確認のため資料は未送信です。")
                 if result.get("reasoningEffort") != effort or result["model"] != model:
-                    raise ValueError(RESELECT)
+                    raise AIError("model_unavailable", RESELECT)
                 if (t.get("environments", "missing") != [] or result["sandbox"] != dict(type="readOnly", networkAccess=False)
                     or result["approvalPolicy"] != "never" or result["modelProvider"] != "openai"
                     or result["model"] != model or (session and sid != session)

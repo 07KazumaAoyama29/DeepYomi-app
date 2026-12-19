@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 import uuid
 from desktop_browser import open_url
+from ai_errors import AIError
 
 
 ISSUER = "https://auth.openai.com"
@@ -30,6 +31,7 @@ CALLBACK = "/auth/callback"
 EXPIRED = {"invalid_grant", "invalid_refresh_token", "token_expired",
            "refresh_token_expired", "refresh_token_invalidated", "refresh_token_reused"}
 NO_PLAN = "ChatGPTプランの利用が許可されていません。設定から再度認可してください。"
+SAVE_WARNING = "更新後の認証情報を保存できません。次回の利用時に保存を再試行します。再起動後は再ログインが必要な場合があります。"
 
 
 class _Failure(Exception):
@@ -151,10 +153,14 @@ def _authorize(host, client, hint, cancel, consent):
 
 def _session(client, response, previous=None):
     result = dict(previous or {})
-    if not response.get("access_token") or not response.get("refresh_token"):
+    if not all(isinstance(response.get(k), str) and response[k].isascii()
+               and response[k].isprintable() and response[k].strip() for k in ("access_token", "refresh_token")):
         raise _Failure("ChatGPTの認証情報が不足しています。再度ログインしてください。")
+    ttl = int(response["expires_in"])
+    if ttl <= 0:
+        raise _Failure("ChatGPTの認証期限を確認できません。")
     result.update(client=client, access=response["access_token"], refresh=response["refresh_token"],
-                  expires=time.time() + int(response["expires_in"]))
+                  expires=time.time() + ttl)
     if not previous or "scope" in response:
         result["plan"] = PLAN in response.get("scope", "").split()
     return result
@@ -179,64 +185,112 @@ def _revoke(session):
 class OAuthLogin:
     def __init__(self, home: Path):
         self.path = Path(home) / "auth.json"
+        self.staged = self.path.with_suffix(".json.pending")
+        self._disk_id = None
+        self._unsaved = self._vault_locked = False
+        self._refresh_failure = None
         self.lock = threading.RLock()
         self.pending = self.session = self.cipher = None
         self.blocked = False
+        self.login_count = 0
         self.error = ""
         self.data = dict(host=uuid.uuid4().urn, profiles={}, profile="")
         if self.path.exists():
-            try:
-                data = json.loads(self.path.read_bytes())
-                profiles = data["profiles"]
-                if (not isinstance(profiles, dict) or data["profile"] not in ("", *profiles)
-                        or not all(isinstance(info["label"], str) and isinstance(info["identity"], str)
-                                   for info in profiles.values())):
-                    raise ValueError
-                uuid.UUID(data["host"])
-                self.data = {k:data[k] for k in ("host", "profiles", "profile")}
-                if data.get("encrypted"):
-                    self.cipher = _cipher(data["host"], False)
-                    if self.cipher is None:
-                        raise ValueError
-                    session = json.loads(self.cipher.decrypt(data["encrypted"].encode()))
-                    if (session["client"] != data["profile"]
-                            or session["identity"] != profiles[session["client"]]["identity"]):
-                        raise ValueError
-                    self.session = session
-            except Exception:
-                self.blocked = True
-                self.error = ("ChatGPT登録を読み込めないため、上書きを停止しました。"
-                              "設定フォルダとOSの資格情報保管庫を確認し、DeepYomiを再起動してください。")
+            self._load()
 
-    def _save(self):
+    def _load(self):
+        """Recover a fully written rotation only for its exact predecessor."""
+        self._vault_locked = False
+        try:
+            raw = self.path.read_bytes()
+            data = json.loads(raw)
+            profiles = data["profiles"]
+            if (not isinstance(profiles, dict) or data["profile"] not in ("", *profiles)
+                    or not all(isinstance(info["label"], str) and isinstance(info["identity"], str)
+                               for info in profiles.values())):
+                raise ValueError
+            uuid.UUID(data["host"])
+            metadata = {k:data[k] for k in ("host", "profiles", "profile")}
+            cipher = session = None
+            disk_id = hashlib.sha256(raw).hexdigest() if data.get("encrypted") else None
+            staged = None
+            if disk_id:
+                if self.staged.exists():
+                    candidate = self.staged.read_bytes()
+                    record = json.loads(candidate)
+                    if record.get("previous") == disk_id and all(record[k] == v for k, v in metadata.items()):
+                        staged, data = candidate, record
+                cipher = _cipher(data["host"], False)
+                if cipher is None:
+                    self._vault_locked = True
+                    raise ValueError
+                session = json.loads(cipher.decrypt(data["encrypted"].encode()))
+                if (session["client"] != data["profile"]
+                        or session["identity"] != profiles[session["client"]]["identity"]
+                        or not isinstance(session["plan"], bool)
+                        or not isinstance(session["expires"], (int, float))
+                        or not all(isinstance(session[k], str) and session[k] for k in ("refresh", "access", "account"))):
+                    raise ValueError
+        except Exception:
+            self.blocked = True
+            self.error = "ChatGPT登録を読み込めないため、上書きを停止しました。"
+            if self._vault_locked:
+                self.error += "OSの資格情報保管庫のロックを解除し、「保存先・AI設定」を開き直してください。"
+            else:
+                self.error += "設定フォルダを確認してください。"
+            return
+        self.blocked, self.error = False, ""
+        self.data, self.session, self.cipher = metadata, session, cipher
+        self._disk_id = disk_id
+        if staged is not None:
+            try:
+                os.replace(self.staged, self.path)
+                self._disk_id = hashlib.sha256(staged).hexdigest()
+            except OSError:
+                self._unsaved = True
+
+    def _save(self, *, rotation=False):
         if self.blocked:
             raise ValueError(self.error)
         data = self.data.copy()
-        data.pop("encrypted", None)
         if self.session and self.cipher:
             data["encrypted"] = self.cipher.encrypt(json.dumps(self.session).encode()).decode()
+        stage = rotation and self._disk_id is not None and "encrypted" in data
+        if stage:
+            data["previous"] = self._disk_id
+        raw = json.dumps(data).encode()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         stream = tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False)
         tmp = Path(stream.name)
         try:
             with stream:
-                stream.write(json.dumps(data).encode())
+                stream.write(raw)
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(tmp, self.path)
-            self.data = data
+            if stage:
+                os.replace(tmp, self.staged)
+                os.replace(self.staged, self.path)
+            else:
+                os.replace(tmp, self.path)
+            self._disk_id = hashlib.sha256(raw).hexdigest() if "encrypted" in data else None
+            self._unsaved = False
+            if not stage and self.staged.exists():
+                self.staged.unlink(missing_ok=True)
         finally:
             tmp.unlink(missing_ok=True)
 
     def status(self):
         with self.lock:
+            if self._vault_locked:
+                self._load()
             profiles = [dict(id=key, label=item["label"]) for key, item in self.data["profiles"].items()]
             return dict(connected=bool(self.session and self.session["plan"]),
                         account=self.session["account"] if self.session else "",
                         profile=self.data["profile"], profiles=profiles,
-                        persistent=bool(self.session and self.cipher), pending=self.pending is not None,
+                        persistent=bool(self.session and self.cipher and not self._unsaved), pending=self.pending is not None,
                         blocked=self.blocked,
-                        error=self.error or (NO_PLAN if self.session and not self.session["plan"] else ""))
+                        error=self.error or (NO_PLAN if self.session and not self.session["plan"] else
+                                             SAVE_WARNING if self._unsaved else ""))
 
     def start(self, profile=None):
         with self.lock:
@@ -267,18 +321,18 @@ class OAuthLogin:
             fresh = _session(issued, tokens)
             label = profiles[issued]["label"] if issued in profiles else f"ChatGPT {len(profiles)+1}"
             fresh.update(hint=tokens["id_token"], account=claims.get("email") or label, identity=identity)
-            cipher = _cipher(self.data["host"], True)
+            cipher = (self.cipher if session else None) or _cipher(self.data["host"], True)
             with self.lock:
                 if cancel.is_set():
                     return
                 profiles[issued] = dict(label=label, identity=identity)
                 self.data["profile"] = issued
                 self.session, self.cipher = fresh, cipher
+                self.login_count += 1
                 try:
                     self._save()
                 except OSError:
-                    self.cipher = None
-                    self.error = "端末に認証を保存できません。今回はメモリ内だけで使用します。"
+                    self._unsaved = True
         except Exception as exc:
             with self.lock:
                 if not cancel.is_set():
@@ -289,40 +343,73 @@ class OAuthLogin:
                     self.pending = None
 
     def token(self):
-        # The local server has one listener and one OAuthLogin. Serialize rotation.
+        # Waiters share the result of an in-flight refresh, including a failed
+        # one. A later explicit operation can try again without a background job.
+        observed, original = self._refresh_failure, self.session
         with self.lock:
+            if self.blocked:
+                raise AIError("permission", self.error)
             if self.pending or not self.session:
-                raise ValueError("設定からChatGPTにログインしてください。")
+                raise AIError("auth_required", "設定からChatGPTにログインしてください。")
+            if self._unsaved:
+                self._persist_session()
             if not self.session["plan"]:
-                raise ValueError(NO_PLAN)
-            if self.session["expires"] <= time.time() + 60:
-                self._refresh()
+                raise AIError("permission", NO_PLAN)
+            # Even a short-lived token just issued for another waiter can be used.
+            margin = 60 if original is self.session else 0
+            if self.session["expires"] <= time.time() + margin:
+                if self._refresh_failure is not None and self._refresh_failure is not observed:
+                    raise AIError(*self._refresh_failure)
+                try:
+                    self._refresh()
+                except AIError as exc:
+                    self._refresh_failure = (exc.code, str(exc))
+                    raise
+                self._refresh_failure = None
             if not self.session["plan"]:
-                raise ValueError(NO_PLAN)
+                raise AIError("permission", NO_PLAN)
             return self.session["access"]
+
+    def _persist_session(self):
+        # Rotation may already have invalidated the previous refresh token.
+        # Never discard the new one or repeat the grant because disk I/O failed.
+        try:
+            self._save(rotation=True)
+        except OSError:
+            self._unsaved = True
 
     def _refresh(self):
         session = self.session
         try:
             reply = _request(TOKEN, dict(grant_type="refresh_token", client_id=session["client"],
                                         refresh_token=session["refresh"], resource=RESOURCE))
-            self.session = _session(session["client"], reply, session)
-            self._save()
-            return
         except HTTPError as exc:
             try:
                 error = json.loads(exc.read(65536))["error"]
                 code = error["code"] if isinstance(error, dict) else error
             except Exception:
                 code = None
-            if isinstance(code, str) and code in EXPIRED:
+            if exc.code in (400, 401) and isinstance(code, str) and code in EXPIRED:
                 self.session = None
-                self._save()
                 self.error = "ChatGPTに再度ログインしてください。"
-                raise ValueError(self.error) from None
+                try:
+                    self._save()
+                except OSError:
+                    self.error += " 認証状態を保存できません。設定フォルダを確認してください。"
+                raise AIError("auth_required", self.error) from None
+            if exc.code == 429:
+                raise AIError("rate_limit", "ChatGPT の認証更新が制限されました。時間を置いて再試行してください。") from None
+            raise AIError("service", "ChatGPTの認証を更新できませんでした。時間をおいて再試行してください。") from None
+        except OSError:
+            raise AIError("network", "ChatGPT の認証更新中に通信が中断しました。接続の回復後に再試行してください。") from None
         except Exception:
-            pass
-        raise ValueError("ChatGPTの認証を更新できませんでした。時間をおいて再試行してください。")
+            raise AIError("protocol", "ChatGPT の認証応答を確認できません。時間を置いて再試行してください。") from None
+        try:
+            fresh = _session(session["client"], reply, session)
+        except (AttributeError, TypeError, KeyError, ValueError, OverflowError, _Failure):
+            raise AIError("protocol", "ChatGPT の認証応答を確認できません。時間を置いて再試行してください。") from None
+        self.session = fresh
+        self._persist_session()
 
     def cancel(self):
         with self.lock:

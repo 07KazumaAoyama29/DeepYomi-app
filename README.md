@@ -34,7 +34,7 @@ DeepYomi は、そうした問いをめぐって AI と議論を深め、思考�
 
 ## 始め方
 
-[Windows・Linux 先行版 v0.2.0-preview.4](CHANGELOG.md) では、読書記録を点検し、バックアップ ZIP を作成して別のフォルダに復元できます。すでにお使いの方は [更新・移行・復旧の手順](docs/update.md) をご覧ください。
+[Windows・Linux 先行版 v0.2.0-preview.5](CHANGELOG.md) では、AI との対話が途切れても、保存できた途中回答を読み返し、元の問いから再試行できます。すでにお使いの方は [更新前のバックアップと送信範囲の変更](docs/update.md) をご確認ください。
 
 ### Windows
 

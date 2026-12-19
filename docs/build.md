@@ -19,7 +19,7 @@ ZIP と同じ場所に `.zip.sha256` が生成されます。公開するバイ�
 先行版の ZIP を作り直した場合は、最終版を検証した後で `docs/DeepYomi-Check.html` の版番号、バイト数（`expectedSize`）、SHA-256（`id="expected"`）と [リリースノート](windows-preview.md) を更新します。HTML は ZIP の外に置きます。新しいフォルダに ZIP、同名の `.zip.sha256`、確認用 HTML の3点だけをコピーし、次のように照合します。フォルダ名は対象の版に合わせます。
 
 ```powershell
-.\.build-venv\Scripts\python.exe -B tests/check_windows_preview.py dist/v0.2.0-preview.4/windows
+.\.build-venv\Scripts\python.exe -B tests/check_windows_preview.py dist/v0.2.0-preview.5/windows
 ```
 
 確認用 HTML もブラウザで開いて ZIP を選び、正しいファイルだけが「一致しました」と表示されることを確認します。

@@ -55,33 +55,68 @@ function choices(select, pairs, value) {
   select.value = value
 }
 let toastTimer
+function dismissToast() {
+  $('toast').hidePopover?.()
+  $('toast').hidden = true
+}
+function showToast() {
+  // Outside an active modal even a visible popover is inert: clicks would
+  // reach the controls behind it. Keep the toast inside that dialog.
+  const host = [...document.querySelectorAll('dialog[open]')].at(-1) || document.body
+  if (host && $('toast').parentNode !== host) host.append($('toast'))
+  $('toast').hidden = false
+  $('toast').showPopover?.()
+}
+document.addEventListener('close', e => {
+  if (!$('toast').hidden && $('toast').parentNode === e.target) showToast()
+}, true)
 function alertUser(text) {
   clearTimeout(toastTimer)
   asText('toast', text)
-  $('toast').hidden = false
-  toastTimer = setTimeout(() => $('toast').hidden = true, 6500)
+  showToast()
+  toastTimer = setTimeout(dismissToast, 6500)
 }
-$('toast').onclick = () => $('toast').hidden = true
+$('toast').onclick = dismissToast
 window.addEventListener('unhandledrejection', event => {
   event.preventDefault()
+  if (event.reason?.notified) return
   const msg = event.reason?.message || '処理できませんでした。'
   if ($('modal').open) asText('modalError', msg)
   else alertUser(msg)
 })
 async function api(action, data = {}) {
-  let result
+  let response, result
   try {
-    const response = await fetch('/api/' + action, {
+    response = await fetch('/api/' + action, {
       method:'POST', headers:{'Content-Type':'application/json','X-ReadingLab':'1'},
       body:JSON.stringify({...data, expectedLibrary:libraryView,
         expectedProvider:action === 'status' ? undefined : config?.provider})
     })
     result = await response.json()
-    if (response.ok && !result.error) return result
   } catch {
     throw Error('アプリと通信できません。起動状態を確認して再試行してください。')
   }
-  throw Error(result.error || '処理できませんでした。')
+  if (response.ok && !result.error) {
+    if (action === 'analyzeReflection' && result.reflection?.limited) {
+      alertUser('100万文字を超えたため、長い箇所の冒頭と末尾を抜粋して振り返りました。元の記録はそのままです。')
+    }
+    return result
+  }
+  if (action !== 'status' && needsAuthCheck(result.failure)) await checkConnection()
+  const error = Error(result.error || '処理できませんでした。')
+  error.code = result.failure?.code
+  // Only a local character limit is labelled as such. Models and images have separate limits.
+  if (result.failure?.limit === 1_000_000) {
+    const detail = {
+      saveChatInstructions:'指示を保存できませんでした。短くしてから保存してください。',
+      analyzeReflection:'振り返りが完了しませんでした。振り返り画面のメッセージを確認してください。',
+      reviewRelated:'会話は完了しました。関連議題の判定は行っていません。',
+      suggest:'問いの提案は行っていません。手入力で追加できます。'
+    }[action] || 'AIには送信していません。発言や資料、指示を短くしてください。'
+    alertUser('100万文字を超えました。' + detail)
+    error.notified = true
+  }
+  throw error
 }
 function upload(file) {
   return new Promise((resolve, reject) => {
@@ -123,6 +158,7 @@ const draft = () => {
   if (!drafts.has(selected)) drafts.set(selected,{text:'',files:[],ref:'',fresh:false,material:true})
   return drafts.get(selected)
 }
+const canCompact = () => !!config.compactionView && ['chatgpt','api'].includes(config.provider)
 const topic = id => book.topics.find(t => t.id === id)
 const active = () => topic(selected)
 const priority = {'議論中':0,'未着手':1,'保留':2,'完了':3}
@@ -294,14 +330,54 @@ $('saveReview').onclick = async () => {
     asText('reviewStatus','判定設定を保存しました。')
   } finally { $('saveReview').disabled = false }
 }
-const renderProvider = setupProviders(api, refreshConnection)
+let providerAction = '', checkingAuth = false, checkFailed = false
+const providers = setupProviders(api, refreshConnection, (action,error) => {
+  providerAction = action
+  if (error && config.connection?.pending) checkFailed = true
+  if (page === 'talk') {
+    if (error) alertUser(error)
+    activity()
+  }
+})
 const backups = setupBackups(api, switchLibrary, start)
+const needsLogin = failure => ['auth_required','invalid_key'].includes(failure?.code)
+// A renewed token can lose plan access. Check local status before offering login.
+const needsAuthCheck = failure => needsLogin(failure) ||
+  (config?.provider === 'chatgpt' && failure?.code === 'permission')
+async function checkConnection() {
+  // Re-read local state only. Never re-send a prompt or switch another tab's provider.
+  const previous = config
+  const state = await api('status')
+  if (previous !== config) return
+  if (state.libraryView !== libraryView || state.provider !== config.provider)
+    throw Error('保存先または接続方法が変更されました。下書きを退避し、画面を再読み込みしてください。')
+  refreshConnection(state)
+}
+async function recheckAuth() {
+  if (checkingAuth) return
+  checkingAuth = true
+  if (page === 'talk') activity()
+  try { await checkConnection() }
+  catch (error) {
+    checkFailed = true
+    alertUser(error.message)
+  } finally {
+    checkingAuth = false
+    if (page === 'talk') activity()
+  }
+}
 function refreshConnection(data) {
+  checkFailed = false
   config = data
   generationOptions()
-  renderProvider(data)
+  providers.render(data)
   asText('aiInfo', config.notice)
   $('light').classList.toggle('ready',config.ai)
+  // Keep the current editor, dialogue, attachments and scroll positions intact.
+  if (page === 'talk' && book && active()) {
+    topicModels(active())
+    activity()
+  }
 }
 function configure(data) {
   if (data.libraryView) libraryView = data.libraryView
@@ -382,6 +458,7 @@ for (const b of document.querySelectorAll('[data-go]')) b.onclick = async () => 
 }
 $('settings').onclick = async () => {
   if (!await canLeave()) return
+  if (page !== 'setup') await checkConnection()
   formDirty = false
   show('setup')
 }
@@ -1030,8 +1107,13 @@ function sync(data, polling = false) {
   if (!book || book.id !== data.id) return
   version++
   const previous = active()
+  const authFailed = config.ai && data.topics.some(t => {
+    const last = t.messages.at(-1)
+    return needsAuthCheck(last?.failure) && topic(t.id)?.busy
+  })
   const redraw = page === 'topics' && (!polling || cardState(book.topics) !== cardState(data.topics))
   book.topics = data.topics
+  if (authFailed) recheckAuth()
   if (data.warning) alertUser(data.warning)
   if (redraw) drawCards()
   if (page === 'talk') {
@@ -1116,7 +1198,7 @@ async function reviewRelated(target,t) {
     job.matches = (await api('reviewRelated',{id:target.id,topic:t.id})).matches
   } catch(e) {
     if (reviews.get(t.id) === job) reviews.delete(t.id)
-    if (target === book) alertUser('会話は完了しました。関連議題の判定に失敗しました。'+e.message)
+    if (target === book && !e.notified) alertUser('会話は完了しました。関連議題の判定に失敗しました。'+e.message)
   }
   if (target === book) drawRelated()
   else if (reviews.get(t.id) === job) reviews.delete(t.id)
@@ -1182,6 +1264,8 @@ $('undoInstructions').onclick = () => {
   instructionState()
 }
 $('optionsButton').onclick = async () => {
+  $('compactOptions').hidden = !canCompact()
+  $('compactHistory').checked = canCompact() && draft().compactView === config.compactionView
   choices($('chatStyle'),Object.entries(styles).map(([id,[label]])=>[id,label]),chatStyle())
   styleHint()
   $('instructionPanel').open = false
@@ -1221,6 +1305,9 @@ $('closeOptions').onclick = async () => {
   }
 }
 $('fresh').onchange = e => { draft().fresh = e.target.checked }
+$('compactHistory').onchange = e => {
+  draft().compactView = e.target.checked && canCompact() ? config.compactionView : undefined
+}
 $('material').onchange = e => { draft().material = e.target.checked }
 $('ref').onchange = e => { draft().ref = e.target.value }
 $('skill').onchange = e => { draft().skill = e.target.value }
@@ -1282,6 +1369,9 @@ function topicControls() {
   choices($('jump'), options.map(q => [q.id,q.title]),selected)
   choices($('ref'), [['','指定なし'],...options.filter(q => q !== t && q.messages.length).map(q => [q.id,q.title])],draft().ref)
   choices($('status'), states.filter(s => s !== '未着手' || t.state === s).map(s => [s,s]),t.state)
+  topicModels(t)
+}
+function topicModels(t) {
   const models = config.models.map(modelOption)
   const model = config.models.find(m => m.id === t.model)
   if (!model) models.unshift(['',config.ai ? 'モデルを選択' : '未接続'])
@@ -1318,20 +1408,36 @@ function historyView(force = false) {
   const history = $('history')
   const follow = force || history.scrollHeight - history.scrollTop - history.clientHeight < 48
   const scroll = history.scrollTop
+  // Streaming updates rebuild the history. Keep a partial answer open while it is being read.
+  const opened = new Set([...history.querySelectorAll('details[data-attempt][open]')].map(node => node.dataset.attempt))
   history.replaceChildren()
   for (const m of active().messages) {
     const me = m.role === 'user'
     const header = box('row',el('small',who(m.role) + '　' + date(m.time)))
     if (m.skill) header.append(el('small','Skill · '+m.skill))
     if (m.style && m.style !== 'standard') header.append(el('small',styles[m.style]?.[0]))
+    if (!me && m.usedCompaction) header.append(el('small','圧縮した履歴を参照'))
+    if (!me && m.compacted) header.append(el('small','履歴を圧縮'))
     if (!me && m.model) header.append(el('small',m.model + ' · ' + m.effort,'end'))
     const block = box(me ? 'message me' : 'message',header)
     block.id = 'message-' + m.id
     const body = me ? el('div',m.text,'preserve') : renderAnswer(m.text || '')
     block.append(body)
     for (const f of m.files || []) block.append(el('small','📎 ' + f.name + '　' + (f.warning || '')))
+    if (me && Array.isArray(m.failedAttempts)) {
+      for (const attempt of m.failedAttempts) {
+        if (typeof attempt?.text !== 'string' || !attempt.text.trim()) continue
+        const partial = el('details',null,'partialAnswer')
+        partial.dataset.attempt = attempt.id
+        partial.open = opened.has(attempt.id)
+        const time = attempt.time ? '　' + date(attempt.time) : ''
+        partial.append(el('summary','再試行前のAIの回答（未完了）' + time),el('div',attempt.text,'preserve'))
+        block.append(partial)
+      }
+    }
     if (m.status === 'stopped') block.append(el('small','中断','notice'))
     if (m.status === 'failed') block.append(el('div',m.error || '応答に失敗しました。','error'))
+    if (m.compactAttempt) block.append(el('small','圧縮を指定した送信です。対応していない場合は、対話オプションで圧縮をオフにして再試行できます。'))
     if (m.status !== 'running' && m.text) {
       const actions = box('row',btn('コピー',async () => {
         await navigator.clipboard.writeText(m.text)
@@ -1347,6 +1453,63 @@ function historyView(force = false) {
   history.scrollTop = follow ? history.scrollHeight : scroll
 }
 const sending = new Set()
+function reconnect(area, last) {
+  const c = config.connection || {}
+  const failed = last?.status === 'failed'
+  const show = (label, action, text) =>
+    area.append(box('row recovery',btn(label,action,'compact'),el('small',text)))
+  if (config.provider === 'chatgpt' && c.pending) {
+    show('ログインを中止',() => providers.run('cancel'),'ブラウザでログインと利用許可を完了してください。')
+  } else if (config.provider === 'chatgpt' && c.connected && !c.blocked && failed) {
+    show('モデルを取得',() => providers.run('refresh'),'ChatGPT に接続済みです。モデルを取得すると対話を続けられます。')
+  } else if (config.provider === 'chatgpt' && c.profile && !c.blocked && (failed || c.failure || c.error)) {
+    show('再ログイン',() => providers.run('login',{profile:c.profile}),
+      (c.error || 'ChatGPT への再ログインが必要です。') +
+      (failed ? ' 発言は保存済みです。自動で再送されません。' : ''))
+  } else if (failed || c.failure) {
+    show('保存先・AI設定',() => $('settings').onclick(),c.error || config.notice)
+  } else area.append(el('span',config.notice,'subtle'))
+}
+function retryOptions(area, last, disabled) {
+  const code = last.failure?.code
+  const mode = config.provider
+  if (last.provider && last.provider !== mode) {
+    area.append(box('row recovery',btn('保存先・AI設定',() => $('settings').onclick(),'compact'),
+      el('small','前回と接続先が異なります。再試行するには元の接続先に戻してください。')))
+    return
+  }
+  const fresh = mode === 'codex' && (code === 'session_missing' || code === 'interrupted')
+  const retry = btn(fresh ? '新規セッションで再試行' : '再試行',() => {
+    if (page === 'talk' && active().messages.at(-1) === last) return send(true,fresh)
+  },'compact')
+  retry.disabled = disabled
+  const actions = box('row recovery',retry)
+  let text = '同じ発言を再送します。'
+  if (code === 'interrupted') {
+    text = last.text ? '前回の回答は途中まで保存されています。' : '前回の回答は受信を完了できませんでした。'
+    text += fresh ? '保存済みの確定発言を新規セッションに引き継ぎます。' : '前の発言を再送できます。'
+  } else if (fresh) text = '以前のセッションを再開できません。保存済みの対話履歴から続けます。'
+  else if (needsLogin(last.failure)) text = providerName(mode)+' に再接続しました。前の発言を再送できます。'
+  else if (code === 'network') text = last.text ? '通信が中断しました。途中までの回答は保存されています。' : '通信が中断しました。接続の回復後に再試行してください。'
+  else if (code === 'rate_limit') {
+    text = '利用上限の可能性があります。時間を置いて再試行してください。'
+    if (mode === 'chatgpt') {
+      const usage = el('a','利用状況を確認')
+      usage.href = 'https://chatgpt.com/settings/usage'
+      usage.target = '_blank'
+      usage.rel = 'noreferrer'
+      actions.append(usage)
+    }
+  } else if (code === 'service') text = 'AIの応答を完了できませんでした。時間を置いて再試行してください。'
+  else if (code === 'input_too_long') text = '入力が長すぎます。必要な箇所を抜粋して別の議題で続けられます。'
+  else if (code === 'model_unavailable' && mode !== 'codex') {
+    actions.append(btn('モデルを更新',() => providers.run('refresh'),'compact'))
+    text = '利用できるモデルと Thinking を選び直してください。'
+  }
+  if (last.failure?.uncertain) text += ' 再試行すると利用量が重複する場合があります。'
+  actions.append(el('small',text))
+  area.append(actions)
+}
 function activity() {
   const t = active()
   const last = t.messages.at(-1)
@@ -1354,7 +1517,7 @@ function activity() {
   const pending = sending.has(selected) || finishing.has(selected)
   $('finish').disabled = pending || t.busy
   $('status').disabled = pending
-  const disabled = !config.ai || t.busy || pending || changing.has(selected)
+  const disabled = !config.ai || t.busy || pending || changing.has(selected) || !!providerAction || checkingAuth || checkFailed
   $('send').disabled = disabled || invalid
   $('send').hidden = !!t.busy
   $('stop').hidden = !t.busy
@@ -1368,14 +1531,13 @@ function activity() {
   const area = $('activity')
   area.replaceChildren()
   if (t.busy) area.append(el('span',last?.progress || '応答待ち…'))
-  else if (!config.ai) area.append(el('span',config.notice,'subtle'))
+  else if (checkingAuth || providerAction) area.append(providerAction === 'refresh' ? 'モデルを取得中…' : '接続状態を確認中…')
+  else if (checkFailed) area.append(box('row recovery',btn('接続を再確認',recheckAuth,'compact'),
+    el('small','接続状態を確認できませんでした。発言は再送されません。')))
+  else if (!config.ai) reconnect(area,last)
   else if (pending) area.append('送信中…')
   else if (invalid) area.append('利用できるモデルと Thinking を再選択してください。')
-  else if (last?.status === 'failed') {
-    const retry = btn('再試行',() => send(true),'compact')
-    retry.disabled = disabled
-    area.append(box('row',retry,el('small','同じ発言を再送します。必要なら新規セッションを選択してください。')))
-  }
+  else if (last?.status === 'failed') retryOptions(area,last,disabled)
 }
 $('send').onclick = () => send(false)
 $('stop').onclick = async () => {
@@ -1392,10 +1554,11 @@ $('stop').onclick = async () => {
     if (page === 'talk') activity()
   }
 }
-async function send(retry) {
+async function send(retry, newSession = false) {
   const target = book, id = selected, current = draft()
   const style = chatStyle()
   const firstSend = !retry && !active().messages.length
+  const retryMessage = retry ? active().messages.at(-1)?.id : undefined
   if (active().busy || sending.has(id)) return
   if (!retry && !current.text.trim()) throw Error('発言を入力してください。')
   sending.add(id)
@@ -1405,19 +1568,32 @@ async function send(retry) {
     if (target !== book) return
     await flush()
     if (target !== book) return
-    const response = await api('send',{id:target.id,topic:id,revision:target.revision,retry,
-      skill:current.skill || '',style,
-      text:retry ? '' : current.text,files,fresh:!$('codexSession').hidden && current.fresh,ref:current.ref || undefined,material:!!current.material})
-    if (!retry) Object.assign(current,{text:'',files:[],skill:''})
-    current.fresh = false
-    current.material = true
-    current.ref = ''
+    // A retry uses the saved user message. The draft belongs to the next turn.
+    const request = {id:target.id,topic:id,revision:target.revision,retry,retryMessage,
+      ...(retry ? {retryView:config.compactionView} : {}),
+      ...(!retry ? {skill:current.skill || '',style,ref:current.ref || undefined,material:!!current.material} : {}),
+      ...(canCompact() && current.compactView === config.compactionView
+        ? {compact:true,compactionView:current.compactView} : {}),
+      text:retry ? '' : current.text,files,fresh:!$('codexSession').hidden && (newSession || current.fresh)}
+    let response
+    try {
+      response = await api('send',request)
+    } catch (error) {
+      // Only a rejected local preflight can ask for confirmation. A failed
+      // network call must never cause another submission here.
+      if (!retry || error.code !== 'verify_retry') throw error
+      if (target !== book || id !== selected || !confirm(error.message)) return
+      response = await api('send',{...request,confirmRetry:true})
+    }
+    if (!retry) Object.assign(current,{text:'',files:[],skill:'',fresh:false,material:true,ref:''})
     if (target !== book) return
     sync(response)
     if (selected === id && page === 'talk') {
-      $('msg').value = current.text
-      $('fresh').checked = false
-      attached()
+      if (!retry) {
+        $('msg').value = current.text
+        $('fresh').checked = false
+        attached()
+      }
       historyView(true)
     }
     if (firstSend) await appendHeading(topic(id))

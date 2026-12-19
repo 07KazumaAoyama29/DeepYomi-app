@@ -5,11 +5,13 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 import urllib.request
 from urllib.error import HTTPError
 from uuid import uuid4
 
-from reading import ReadingLab, Stopped
+from ai_errors import AIError
+from reading import ReadingLab, Stopped, make_message
 from server import create_server
 from storage import Store
 
@@ -71,7 +73,7 @@ class AppTest(unittest.TestCase):
 
     def send(self, topic, text, **extra):
         rev = self.req("book")["revision"]
-        self.req("send", topic=topic, revision=rev, text=text, **extra)
+        return self.req("send", topic=topic, revision=rev, text=text, **extra)
 
     def wait(self, index=0):
         for _ in range(300):
@@ -80,6 +82,75 @@ class AppTest(unittest.TestCase):
                 return t
             time.sleep(.01)
         self.fail("応答待ち")
+
+    def test_million_character_limit_includes_instructions_and_metadata(self):
+        initial = self.req("book")
+        self.send(self.a, "問")
+        self.wait()
+        overhead = len(self.lab.ai.calls[-1][0]) - 1
+        self.lab.store.save_topics(self.bid, initial["topics"])
+        text = "文" * (1_000_000 - overhead)
+        with self.assertRaisesRegex(AIError, "1,000,000字") as rejected:
+            self.send(self.a, text + "余")
+        self.assertEqual(rejected.exception.details(), dict(
+            code="input_too_long", recovery="reduce_input", uncertain=False, limit=1_000_000))
+        self.assertEqual(len(self.lab.ai.calls), 1)
+        self.assertFalse(self.req("book")["topics"][0]["messages"])
+        self.assertNotIn("warning", self.send(self.a, text))
+        self.wait()
+        prompt = self.lab.ai.calls[-1][0]
+        self.assertEqual(len(prompt), 1_000_000)
+        self.assertTrue(prompt.endswith(text))
+
+    def test_generation_uses_same_million_character_limit(self):
+        calls = []
+        def ask(prompt, **params):
+            calls.append(prompt)
+            return dict(topics=[])
+        self.lab.ai.ask = ask
+        memo = "日本語" * 50_000
+        self.req("saveBook", title="本", memo=memo)
+        self.req("generate")
+        self.assertIn(memo, calls[0])
+        self.req("saveBook", title="本", memo="文" * 1_000_000)
+        with self.assertRaisesRegex(ValueError, "1,000,000字"):
+            self.req("generate")
+        self.assertEqual(len(calls), 1)
+        result = self.req("add", title="新しい問い")
+        self.assertIn("100万文字", result["warning"])
+        self.assertIn("未評価", result["warning"])
+        self.assertNotIn("warning", self.req("book"))
+        self.assertEqual(len(calls), 1)
+
+    def test_codex_resumes_long_thread_and_bounds_only_new_thread_replay(self):
+        book = self.req("book")
+        topic = book["topics"][0]
+        session = uuid4().hex
+        topic.update(session=session, seen=book["revision"])
+        for i in range(52):
+            topic["messages"].extend([make_message("user", f"第{i}問"),
+                                      make_message("assistant", "答" * 20_000)])
+        self.lab.store.save_topics(self.bid, book["topics"])
+        self.send(self.a, "続きの質問")
+        self.wait()
+        prompt, params = self.lab.ai.calls[-1]
+        self.assertEqual(params["session"], session)
+        self.assertNotIn("この議題の過去の確定発言", prompt)
+        response = self.send(self.a, "再開", fresh=True)
+        self.assertIn("100万文字", response["warning"])
+        self.assertIn("直近", response["warning"])
+        result = self.wait()
+        self.assertNotIn("warning", self.req("book"))
+        prompt, params = self.lab.ai.calls[-1]
+        self.assertIsNone(params["session"])
+        self.assertGreater(len(prompt), 970_000)
+        self.assertLessEqual(len(prompt), 1_000_000)
+        self.assertNotIn("第0問", prompt)
+        self.assertIn("第51問", prompt)
+        self.assertIn("続きの質問", prompt)
+        self.assertIn("件を参照", result["messages"][-1]["text"])
+        self.assertEqual(result["messages"][0]["text"], "第0問")
+        self.assertEqual(len(result["messages"]), 108)
 
     def test_chat_instructions_saved_across_topics_and_restart(self):
         rule = "反例を挙げる。\n根拠も添える。"
@@ -280,12 +351,107 @@ class AppTest(unittest.TestCase):
                 self.req("renameFolders",**request)
         self.assertEqual(self.req("renameFolders",path=self.lab.store.path,confirmed=True)["renamed"],0)
 
+    def test_checkpoint_coalesces_chunks_and_keeps_other_topics(self):
+        arrived, resume, finish, saved = (threading.Event() for _ in range(4))
+        def stream(prompt, *, emit, **params):
+            emit("text", "先頭")
+            arrived.set()
+            resume.wait(5)
+            for i in range(10):
+                emit("text", f"先頭から{i}")
+            finish.wait(5)
+            return "完成"
+        save_partial = self.lab.store.save_partial
+        def save(*args):
+            save_partial(*args)
+            if args[-1] == "先頭から9":
+                saved.set()
+        self.lab.ai.ask = stream
+        with patch("reading.CHECKPOINT_INTERVAL", .15), patch.object(self.lab.store, "save_partial", side_effect=save) as checkpoint:
+            self.send(self.a, "確認")
+            try:
+                self.assertTrue(arrived.wait(3))
+                first = self.lab.store.get(self.bid)["topics"][0]["messages"][-1]
+                self.assertEqual((first["text"],first["status"]), ("先頭","running"))
+                self.req("update", topic=self.b, title="別の問いに変更")
+                resume.set()
+                self.assertTrue(saved.wait(3))
+                topics = self.lab.store.get(self.bid)["topics"]
+                self.assertEqual(topics[0]["messages"][-1]["text"], "先頭から9")
+                self.assertIn("別の問いに変更", topics[1]["title"])
+                self.assertLessEqual(checkpoint.call_count, 3)
+            finally:
+                resume.set()
+                finish.set()
+                result = self.wait()
+        self.assertEqual(result["messages"][-1]["text"], "完成")
+        with self.assertRaises(ValueError):
+            save_partial(self.bid, self.a, first["id"], "遅れて来た断片")
+        self.assertEqual(self.wait()["messages"][-1]["text"], "完成")
+
+    def test_checkpoint_io_error_does_not_repeat_or_abort_request(self):
+        with patch.object(self.lab.store, "save_partial", side_effect=OSError) as write:
+            self.send(self.a, "質問")
+            result = self.wait()
+        write.assert_called_once()
+        self.assertEqual(len(self.lab.ai.calls), 1)
+        self.assertEqual(result["messages"][-1]["status"], "done")
+
+    def test_transient_final_write_error_retries_storage_only(self):
+        original = self.lab.store.save_topics
+        failed = threading.Event()
+        def fail_once(bid, topics):
+            if not topics[0]["busy"] and not failed.is_set():
+                failed.set()
+                raise OSError("一時的な保存失敗")
+            original(bid, topics)
+        with patch.object(self.lab.store, "save_topics", side_effect=fail_once):
+            self.send(self.a, "一度だけ")
+            self.assertTrue(failed.wait(3))
+            result = self.wait()
+        self.assertEqual(result["messages"][-1]["status"], "done")
+        self.assertIn("検証用の",result["messages"][-1]["text"])
+        self.assertEqual(len(self.lab.ai.calls), 1)
+        self.assertFalse(self.lab.unsaved_replies)
+        self.assertEqual(self.lab.store.get(self.bid)["topics"][0], result)
+
+    def test_retry_uses_saved_options_and_excludes_partial_answer(self):
+        self.send(self.b, "参照したい別議題の発言")
+        self.wait(1)
+        self.req("saveBook", title="本", memo="メモ", source="送らない本文")
+        file = dict(name="引用.txt",data=base64.b64encode(b"ATTACH-ONCE").decode())
+        fail = self.lab.ai.ask
+        def interrupt(prompt, *, emit, **params):
+            emit("session", "unfinished-thread")
+            emit("text", "未完了の回答")
+            raise AIError("network", "中断", uncertain=True)
+        self.lab.ai.ask = interrupt
+        with patch("chat_skills.guidance", side_effect=lambda s: "指示A" if s=="skill-A" else ""):
+            self.send(self.a,"質問を再試行",style="critique",ref=self.b,material=False,files=[file],skill="skill-A")
+            interrupted = self.wait()
+            self.assertIsNone(interrupted["session"])
+            original, failed = interrupted["messages"]
+            self.lab.ai.ask = fail
+            self.send(self.a,"",retry=True,retryMessage=failed["id"],style="standard",material=True,files=[file])
+            result = self.wait()
+        prompt, params = self.lab.ai.calls[-1]
+        self.assertIsNone(params["session"])
+        for text in ("質問を再試行", "ATTACH-ONCE", "指示A", "反論・批判", "参照したい別議題の発言"):
+            self.assertEqual(prompt.count(text), 1)
+        for text in ("送らない本文", "未完了の回答"):
+            self.assertNotIn(text, prompt)
+        self.assertEqual(len(result["messages"]), 2)
+        self.assertEqual(result["messages"][0], dict(original, failedAttempts=[failed]))
+
     def test_10_retry(self):
         self.lab.ai.mode = "fail"
         self.send(self.a,"質問")
-        self.assertEqual(self.wait()["messages"][-1]["status"],"failed")
+        failed = self.wait()["messages"][-1]
+        self.assertEqual(failed["status"],"failed")
         self.lab.ai.mode = ""
-        self.send(self.a,"",retry=True,fresh=True)
+        with self.assertRaisesRegex(ValueError, "対象が変わり"):
+            self.send(self.a,"",retry=True,retryMessage="old")
+        self.send(self.a,"",retry=True,fresh=True,retryMessage=failed["id"])
         self.assertEqual(len(self.wait()["messages"]),2)
         self.assertEqual(self.wait()["messages"][0]["failedAttempts"][0]["status"],"failed")
         self.assertIsNone(self.lab.ai.calls[-1][1]["session"])
@@ -371,6 +537,12 @@ class AppTest(unittest.TestCase):
                 status = json.load(fetch(req))
                 self.assertEqual(status["books"][0]["id"],self.bid)
                 self.assertTrue(status["supportsNotesDownload"])
+                oversize = json.dumps(dict(text="x"*1_000_001, previous="")).encode()
+                with self.assertRaises(HTTPError) as err:
+                    fetch(urllib.request.Request(url+"/api/saveChatInstructions", oversize, headers))
+                failure = json.load(err.exception)["failure"]
+                self.assertEqual(failure["recovery"], "reduce_input")
+                self.assertEqual(failure["limit"], 1_000_000)
                 for browser in ({"Origin": url}, {"Sec-Fetch-Site": "same-origin"}):
                     change = dict(text="stale tab", previous="")
                     request = urllib.request.Request(url+"/api/saveChatInstructions",

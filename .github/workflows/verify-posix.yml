@@ -2,7 +2,7 @@ name: Verify macOS and Linux bundles
 
 on:
   push:
-    branches: [ci/phase13-macos-linux, ci/phase17-layout, ci/phase18-upgrade]
+    branches: [ci/phase13-macos-linux, ci/phase17-layout, ci/phase18-upgrade, ci/phase19-ai]
 
 permissions:
   contents: read
@@ -87,7 +87,8 @@ jobs:
       - name: Stage verified Linux preview
         if: >-
           success() && runner.os == 'Linux' &&
-          (github.ref == 'refs/heads/ci/phase13-macos-linux' || github.ref == 'refs/heads/ci/phase18-upgrade') &&
+          (github.ref == 'refs/heads/ci/phase13-macos-linux' || github.ref == 'refs/heads/ci/phase18-upgrade' ||
+           github.ref == 'refs/heads/ci/phase19-ai') &&
           startsWith(github.event.head_commit.message, 'Stage Linux preview ')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

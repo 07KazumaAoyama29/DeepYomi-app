@@ -7,7 +7,8 @@ import threading
 from urllib.parse import urlencode, urlsplit
 
 from ai_contract import RESELECT, Stopped
-from vendor_http import events, request, structured
+from ai_errors import AIError
+from vendor_http import events, request, structured, vendor_error
 
 
 POLICY = Path(__file__).with_name("AGENTS.md")
@@ -106,19 +107,21 @@ def _stream(response, emit, stop, web):
         elif kind == "message_delta":
             reason = event["delta"].get("stop_reason") or reason
         elif kind == "error":
-            raise ValueError(INCOMPLETE)
+            raise vendor_error("claude", detail=event.get("error"))
         elif kind == "message_stop":
             if reason == "refusal":
                 raise ValueError("Claude はこの内容への回答を拒否しました。")
+            if reason == "model_context_window_exceeded":
+                raise vendor_error("claude", 413)
             if reason != "end_turn" or not text.strip():
-                raise ValueError(INCOMPLETE)
+                raise AIError("protocol", INCOMPLETE)
             emit("search", searched)
             if web and not searched:
                 text += "\n\n※ Claude の Web 検索結果は確認できませんでした。"
             elif searched and not re.search("https?://", text):
                 text += "\n\n※ 検索結果の出典 URL は未確認です。"
             return text
-    raise ValueError(INCOMPLETE)
+    raise AIError("network", "Claude の回答の受信が途中で終了しました。接続を確認してください。", uncertain=True)
 
 
 class ClaudeAI:
@@ -146,7 +149,7 @@ class ClaudeAI:
                 cursors.add(cursor)
                 query["after_id"] = cursor
         if not models:
-            raise ValueError("利用可能な Claude モデルがありません。API の権限を確認してください。")
+            raise AIError("model_unavailable", "利用可能な Claude モデルがありません。API の権限を確認してください。")
         self.models = models
         self.notice = "Claude API 使用中（従量課金）"
         return self.models
@@ -158,7 +161,7 @@ class ClaudeAI:
             raise Stopped()
         choice = next((m for m in self.models if not model or m["id"] == model), None)
         if not choice or effort and effort not in choice["efforts"]:
-            raise ValueError(RESELECT)
+            raise AIError("model_unavailable", RESELECT)
         if images and not choice["images"]:
             raise ValueError("画像に対応する Claude モデルを選んでください。")
         if web and (schema or not choice["search"]):

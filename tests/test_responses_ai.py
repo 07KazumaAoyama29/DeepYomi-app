@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from responses_ai import ResponsesAI, Stopped
+from ai_errors import AIError
 from reading import schema, SCORE
 
 
@@ -68,6 +69,93 @@ class ResponsesTests(unittest.TestCase):
         self.assertEqual(body["input"][0]["content"],[{"type":"input_text","text":"調査"}])
         self.assertNotIn("old-codex-id", str(body))
         self.assertNotIn("mock-token", str(body))
+        self.assertNotIn("context_management", body)
+        self.assertNotIn("include", body)
+
+    def test_stateless_compaction_with_ordered_replay_for_both_modes(self):
+        compact = dict(type="compaction", encrypted_content="opaque-1")
+        update = dict(type="configuration_update", reasoning=dict(effort="low"))
+        reasoning = dict(type="reasoning", id="r1", summary=[], encrypted_content="opaque-2")
+        web = dict(type="web_search_call", id="w1", status="completed", action=dict(type="search", query="本"))
+        message = dict(completed("回答")["response"]["output"][0], id="m1", role="assistant", status="completed")
+        tail = [compact, update, reasoning, web, message]
+        output = [dict(type="compaction", encrypted_content="older"), *tail]
+        for mode in ("chatgpt", "api"):
+            with self.subTest(mode=mode):
+                ai = ResponsesAI(mode, lambda: "mock-token")
+                ai.models = self.ai.models
+                seen = []
+                self.reply(events(dict(type="response.completed", response=dict(status="completed", output=output))))
+                answer = ai.ask("初回", compact_input=[], emit=lambda *pair: seen.append(pair))
+                self.assertTrue(answer.startswith("回答"))
+                self.assertNotIn("opaque", answer)
+                self.assertEqual([v for k,v in seen if k == "compaction"], [tail])
+                self.assertNotIn("opaque", str([v for k,v in seen if k != "compaction"]))
+                body = self.body()
+                self.assertTrue(body["stream"])
+                self.assertFalse(body["store"])
+                self.assertEqual(body["include"], ["reasoning.encrypted_content"])
+                self.assertEqual(body["context_management"], [dict(type="compaction",compact_threshold=20000)])
+                self.assertEqual(len(body["input"]), 1)
+                self.reply(events(completed("次の回答")))
+                ai.ask("続き", compact_input=tail)
+                body = self.body()
+                self.assertEqual(body["input"][:-1], tail)
+                self.assertEqual(body["input"][-1]["content"][0]["text"], "続き")
+                self.assertNotIn("previous_response_id", body)
+
+    def test_compaction_requires_usable_items_and_successful_terminal_event(self):
+        compact = dict(type="compaction", encrypted_content="opaque")
+        token = dict(type="response.output_item.done", output_index=0, item=compact)
+        message = dict(completed("完了")["response"]["output"][0], id="m1", role="assistant", status="completed")
+        reply = dict(type="response.output_item.done", output_index=1, item=message)
+        finish = dict(type="response.completed", response=dict(status="completed"))
+        seen = {}
+        self.reply(events(reply, token, finish))
+        self.assertEqual(self.ai.ask("続き", compact_input=[], emit=seen.__setitem__), "完了")
+        self.assertEqual(seen["compaction"], [compact, message])
+        seen.clear()
+        self.reply(events(token, dict(type="response.output_text.delta",delta="途中"), finish))
+        self.assertEqual(self.ai.ask("続き",compact_input=[],emit=seen.__setitem__), "途中")
+        self.assertNotIn("compaction", seen)
+        for invalid in [dict(type="compaction"), dict(type="compaction",encrypted_content=" "),
+                        dict(type="reasoning"), dict(type="future_tool"), dict(message,role="system")]:
+            self.reply(events(token, reply, dict(type="response.output_item.done",output_index=2,item=invalid), finish))
+            self.ai.ask("続き", compact_input=[], emit=seen.__setitem__)
+            self.assertNotIn("compaction", seen)
+        for terminal in ([], [dict(type="response.failed")], [dict(type="response.incomplete")]):
+            self.reply(events(token, reply, *terminal))
+            with self.assertRaises(ValueError):
+                self.ai.ask("続き",compact_input=[],emit=seen.__setitem__)
+            self.assertNotIn("compaction", seen)
+        self.reply(events(token, reply, finish))
+        self.ai.ask("対話", emit=seen.__setitem__)
+        self.assertNotIn("compaction", seen)
+        self.reply(events(completed('{"score":4}')))
+        self.ai.ask("採点", schema=schema(score=SCORE), compact_input=[compact], emit=seen.__setitem__)
+        self.assertNotIn("context_management", self.body())
+        self.assertNotIn("opaque", str(self.body()))
+        self.assertNotIn("compaction", seen)
+
+    def test_compaction_does_not_retry_or_emit_after_cancellation(self):
+        before = self.conn.request.call_count
+        seen = {}
+        self.reply(b"opaque-server-error", status=400)
+        with self.assertRaises(ValueError) as failure:
+            self.ai.ask("入力",compact_input=[],emit=seen.__setitem__)
+        self.assertNotIn("opaque", str(failure.exception))
+        self.assertEqual(self.conn.request.call_count, before + 1)
+        stop = threading.Event()
+        def observe(kind,value):
+            seen[kind] = value
+            if kind == "search":
+                stop.set()
+        message = dict(completed("回答")["response"]["output"][0], role="assistant")
+        output = [dict(type="compaction", encrypted_content="opaque"), message]
+        self.reply(events(dict(type="response.completed",response=dict(status="completed", output=output))))
+        with self.assertRaises(Stopped):
+            self.ai.ask("入力",compact_input=[],stop=stop,emit=observe)
+        self.assertNotIn("compaction", seen)
 
     def test_plan_completion_without_repeated_output(self):
         finish = dict(type="response.completed", response=dict(status="completed",output=[]))
@@ -151,6 +239,20 @@ class ResponsesTests(unittest.TestCase):
         with self.assertRaises(Stopped):
             self.ai.ask("入力",stop=stop,emit=lambda *_:stop.set())
         self.conn.close.assert_called()
+
+    def test_stream_failures_use_safe_codes(self):
+        for event, code in [
+            (dict(type="error", code="rate_limit_exceeded"), "rate_limit"),
+            (dict(type="response.failed", response=dict(error=dict(code="context_length_exceeded"))),
+             "input_too_long"),
+            (dict(type="response.incomplete", response=dict(incomplete_details=dict(reason="max_output_tokens"))),
+             "protocol"),
+        ]:
+            self.reply(events(dict(event, message="private-detail")))
+            with self.assertRaises(AIError) as caught:
+                self.ai.ask("対話")
+            self.assertEqual(caught.exception.code, code)
+            self.assertNotIn("private-detail", str(caught.exception))
 
     def test_plan_errors_point_to_the_correct_setting(self):
         for status, message in [(403, "権限"), (429, "利用状況を管理")]:

@@ -13,6 +13,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+from ai_errors import AIError
 from app_paths import CONFIG_DIR
 from desktop_browser import open_url
 from reading import ReadingLab
@@ -89,6 +90,8 @@ class Handler(BaseHTTPRequestHandler):
             result = self.server.lab.dispatch(action, payload)
         except (KeyError, TypeError, AttributeError, UnicodeError, json.JSONDecodeError):
             return self.json(400, dict(error="入力または応答の形式を確認してください。"))
+        except AIError as exc:
+            return self.json(400, dict(error=str(exc), failure=exc.details()))
         except ValueError as exc:
             return self.json(400, dict(error=str(exc)))
         except OSError:
@@ -184,7 +187,7 @@ def main():
         try:
             verify(basic=args.command == "chat")
         except Exception as exc:
-            sys.exit(str(exc) if type(exc) is ValueError else "Codex CLI の確認に失敗しました。")
+            sys.exit(str(exc) if type(exc) in (ValueError, AIError) else "Codex CLI の確認に失敗しました。")
         print("確認完了。DeepYomi を再起動してください。")
         return
     if is_mac_app() and not args.no_browser:

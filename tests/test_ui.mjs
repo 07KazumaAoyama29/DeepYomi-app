@@ -41,7 +41,7 @@ const topics = ['A','B'].map((id,i)=>({id,title:id+'の問い',origin:i?'ai':'se
 Object.assign(topics[0],{rationale:'生成理由',focus:'考える目的',evidence:'引用'})
 const b = {id:'dummy',title:'検証',memo:'メモ全文',output:'',revision:0,attachments:[],topics}
 const status = {books:[b],path:'dummy',models:[{id:'test',default:'low',efforts:['low','high']}],ai:true,provider:'codex'}
-const calls=[]
+const calls=[], sent=[]
 let fail=false,copy='',instructions=''
 Object.defineProperty(global.navigator,'clipboard',{value:{writeText:text=>{copy=text}}})
 global.fetch=async (url,init)=>{
@@ -86,11 +86,19 @@ global.fetch=async (url,init)=>{
     if(fail) result={error:'保存不可'}
     else { b.output=p.output;result={revision:++b.revision} }
   }else if(action==='send'){
-    assert.equal(p.material,true)
+    sent.push(p)
     assert.equal(p.revision,b.revision)
-    topics.find(t=>t.id===p.topic).messages.push(
-      {id:'user',role:'user',text:p.text,files:[],status:'done'},
-      {id:'bot',role:'assistant',text:'答え $x^2$',files:[],status:'done'})
+    const messages=topics.find(t=>t.id===p.topic).messages
+    if (p.retry) {
+      const failed=messages.pop()
+      assert.equal(failed.id,p.retryMessage)
+      assert.equal(failed.status,'failed')
+      ;(messages.at(-1).failedAttempts ||= []).push(failed)
+    } else {
+      assert.equal(p.material,true)
+      messages.push({id:'user',role:'user',text:p.text,files:[],status:'done'})
+    }
+    messages.push({id:'bot',role:'assistant',text:'答え $x^2$',files:[],status:'done'})
     result=b
   }else if(action==='suggest') result={title:'派生候補'}
   else if(action==='backups') result={backups:[{id:'past',time:new Date().toISOString()}]}
@@ -99,6 +107,10 @@ global.fetch=async (url,init)=>{
   return {ok:!result.error,json:async()=>structuredClone(result)}
 }
 elements.home.dataset.go='library'
+elements.history.querySelectorAll=selector=>{
+  assert.equal(selector,'details[data-attempt][open]')
+  return elements.history.children.flatMap(m=>m.children.filter(c=>c.tag==='details' && c.open))
+}
 elements.split.style.setProperty=function(k,v){this[k]=v}
 await import('../app/static/app.js')
 await tick()
@@ -168,6 +180,7 @@ assert.deepEqual(readExplanation(elements.reason.children[1]),['生成理由','�
 assert.equal(history.children.length,0)
 await elements.optionsButton.onclick()
 assert.equal(elements.chatOptions.open,true)
+assert(elements.compactOptions.hidden)
 assert.equal(elements.instructionState.textContent,'未設定')
 assert.equal(elements.chatStyle.children.length,6)
 elements.chatStyle.value='critique'
@@ -266,6 +279,7 @@ assert.equal(writing.value,'未保存')
 assert(!calls.includes('send'))
 fail=false
 await send.onclick()
+assert(!('compact' in sent.at(-1)))
 assert.deepEqual(calls.slice(-3),['save','send','save'])
 assert.equal(b.output,'未保存\n\n### Aの問い\n\n')
 assert(!elements.findNote && !elements.quotePrompt)
@@ -294,7 +308,27 @@ await save.onclick()
 assert.equal(b.output,'保存ボタン')
 msg.value='引用しない'
 msg.oninput({target:msg})
+const savedFetch = global.fetch, notices = []
+elements.toast.showPopover = () => notices.push(elements.toast.textContent)
+for (const limit of [undefined,1_000_000]) {
+  global.fetch = async (url,init) => url !== '/api/send' ? savedFetch(url,init) : {
+    ok:false,json:async()=>({error:'入力上限',failure:{code:'input_too_long',limit}})}
+  await assert.rejects(send.onclick(), error => error.message==='入力上限' && !!error.notified === !!limit)
+  assert.equal(msg.value,'引用しない')
+}
+assert.equal(notices.length,1)
+assert.match(notices[0],/100万文字.*送信していません/)
+global.fetch = async (url,init) => {
+  const result = await savedFetch(url,init)
+  if (url !== '/api/send') return result
+  return {ok:true,json:async()=>({...await result.json(),warning:'100万文字を超えたため、直近のみ送信'})}
+}
 await send.onclick()
+global.fetch = savedFetch
+assert.equal(notices.length,2)
+assert.match(notices[1],/100万文字.*直近/)
+elements.toast.onclick()
+assert(elements.toast.hidden)
 assert.equal(b.output,'保存ボタン')
 assert.equal(history.children.at(-2).children.at(-1).children.length,2)
 writing.value='完了前の原稿'
@@ -335,6 +369,13 @@ elements.checkPapers.checked=true
 await elements.reflectionForm.onsubmit({preventDefault(){},submitter:elements.analyzeReflection})
 assert.deepEqual(calls.slice(-2),['saveReflection','analyzeReflection'])
 assert.match(elements.reflectionStatus.textContent,/保存済み/)
+elements.analysisBox.scrollIntoView = () => {}
+global.fetch = async (url,init) => url !== '/api/analyzeReflection' ? savedFetch(url,init) : {
+  ok:true,json:async()=>({reflection:{...b.reflection,analysis:'新しい発見',analyzedAt:new Date().toISOString(),limited:true}})}
+await elements.reflectionForm.onsubmit({preventDefault(){},submitter:elements.analyzeReflection})
+global.fetch = savedFetch
+assert.match(notices.at(-1),/100万文字.*抜粋/)
+assert.equal(elements.reflectionStatus.textContent,'振り返りを保存しました。')
 elements.closeReflection.onclick()
 let reflectionSaves=0
 elements.reflectionGear.onclick()
@@ -480,7 +521,7 @@ global.fetch = async (url,init) => {
     const ai = data.action==='connect' || data.action==='refresh' || data.provider==='codex'
     const models = data.provider === 'claude' ? [...providerModels,
       {...providerModels[0],id:'offline',name:'No Search',search:false}] : providerModels
-    state = {...state,provider:data.provider,ai,models:ai ? models : [],
+    state = {...state,provider:data.provider,ai,models:ai ? models : [],compactionView:'view-'+changes.length,
       connection:{pending,connected:ai,profile:'dummy-profile',profiles:[{id:'dummy-profile',label:'Demo'}]}}
   } else if (url === '/api/setGeneration' && state.provider === 'claude') {
     const data = JSON.parse(init.body)
@@ -502,6 +543,26 @@ assert.deepEqual(changes.at(-1),{provider:'api',action:'connect',key:'dummy-key'
 assert.equal(apiKey.value,'')
 assert(elements.apiCredentials.hidden && !elements.apiUsage.hidden)
 assert.equal(elements.reviewModel.children[0].text,'Test Model')
+await elements.home.onclick()
+await shelf.children[0].children[0].onclick()
+cards.children[0].children[0].onclick()
+await elements.optionsButton.onclick()
+assert(!elements.compactOptions.hidden && !elements.compactHistory.checked)
+elements.compactHistory.onchange({target:{checked:true}})
+await elements.closeOptions.onclick()
+msg.value='長い議論'
+msg.oninput({target:msg})
+await send.onclick()
+assert.equal(sent.at(-1).compact,true)
+assert.equal(sent.at(-1).compactionView,state.compactionView)
+await elements.optionsButton.onclick()
+assert(elements.compactHistory.checked)
+await elements.closeOptions.onclick()
+jump.onchange({target:{value:sent.at(-1).topic==='A'?'B':'A'}})
+await elements.optionsButton.onclick()
+assert(!elements.compactHistory.checked)
+await elements.closeOptions.onclick()
+await elements.settings.onclick()
 await disconnect.onclick()
 assert.equal(elements.apiUsage.hidden,true)
 assert(!html.includes('value="gemini"'))
@@ -574,11 +635,162 @@ assert(!scoringCheckbox.checked)
 actions.children[0].onclick()
 assert.equal(changes.at(-1).action,'refresh')
 elements.dismissPlan.onclick()
+// The saved account may still exist after a 401. Settings must offer login.
+await elements.home.onclick()
+const ordinaryFetch = global.fetch
+global.fetch = async (url,init) => url !== '/api/status' ? ordinaryFetch(url,init) : {
+  ok:true,json:async()=>({...state,ai:false,models:[],connection:{
+    account:'Dummy',connected:false,error:'再ログインしてください。',failure:{code:'auth_required'}}})
+}
+await elements.settings.onclick()
+assert(!elements.loginActions.hidden && elements.refreshModels.hidden)
+assert.equal(elements.checkStatus.textContent,'再ログインしてください。')
+// Retry controls belong to the last failed reply, not the next draft.
+const failedTurn = async (code,mode='chatgpt') => {
+  const t = topics[0]
+  t.messages = [
+    {id:'q',role:'user',text:'最初の発言',files:[],status:'done'},
+    {id:'failed-'+code,role:'assistant',text:code==='interrupted'?'<em>未完了</em>':code==='network'?'途中まで':'',files:[],status:'failed',
+      provider:mode,failure:{code,uncertain:['network','interrupted'].includes(code)}}
+  ]
+  await elements.home.onclick()
+  await shelf.children[0].children[0].onclick()
+  cards.children[0].children[0].onclick()
+  jump.onchange({target:{value:t.id}})
+}
+const recovery = () => elements.activity.children[0].children
+const beforeRetry = sent.length
+global.fetch = async (url,init) => url !== '/api/status' ? ordinaryFetch(url,init) : {
+  ok:true,json:async()=>({...state,ai:false,models:[],connection:{
+    profile:'dummy-profile',connected:false,failure:{code:'auth_required'}}})
+}
+await failedTurn('auth_required')
+assert.equal(recovery()[0].textContent,'再ログイン')
+assert(send.disabled)
+msg.value='未送信の下書き'
+msg.oninput({target:msg})
+history.scrollTop=37
+writing.scrollTop=45
+const savedWriting=writing.value
+global.fetch = ordinaryFetch
+await recovery()[0].onclick()
+assert.equal(changes.at(-1).profile,'dummy-profile')
+assert.equal(recovery()[0].textContent,'ログインを中止')
+const stalePoll = pollLogin
+await recovery()[0].onclick()
+await stalePoll()
+assert.equal(changes.at(-1).action,'cancel')
+assert.equal(recovery()[0].textContent,'再ログイン')
+await recovery()[0].onclick()
+global.fetch = async () => { throw Error('offline') }
+await pollLogin()
+assert.equal(recovery()[0].textContent,'接続を再確認')
+global.fetch = async (url,init) => url === '/api/status'
+  ? {ok:true,json:async()=>structuredClone(state)} : ordinaryFetch(url,init)
+await recovery()[0].onclick()
+assert.equal(recovery()[0].textContent,'ログインを中止')
+global.fetch = ordinaryFetch
+await pollLogin()
+assert.equal(changes.at(-1).action,'refresh')
+assert.equal(recovery()[0].textContent,'再試行')
+assert.match(recovery().at(-1).textContent,/再接続/)
+assert(!recovery()[0].disabled)
+assert.deepEqual([msg.value,writing.value,history.scrollTop,writing.scrollTop],
+  ['未送信の下書き',savedWriting,37,45])
+assert.equal(sent.length,beforeRetry)
+const manualRetry=recovery()[0]
+await Promise.all([manualRetry.onclick(),manualRetry.onclick()])
+assert.equal(sent.length,beforeRetry+1)
+assert.equal(sent.at(-1).retryMessage,'failed-auth_required')
+assert.equal(sent.at(-1).text,'')
+assert.equal(msg.value,'未送信の下書き')
+assert.equal(elements.activity.childElementCount,0)
+await failedTurn('network')
+assert.match(recovery().at(-1).textContent,/途中.*重複/)
+await failedTurn('interrupted')
+assert.equal(recovery()[0].textContent,'再試行')
+assert.match(recovery().at(-1).textContent,/途中.*再送.*重複/)
+await failedTurn('rate_limit')
+assert.equal(recovery()[1].href,'https://chatgpt.com/settings/usage')
+assert.equal(sent.length,beforeRetry+1)
+await failedTurn('session_missing','codex')
+assert.equal(recovery()[0].textContent,'保存先・AI設定')
+await elements.settings.onclick()
 await disconnect.onclick()
 assert(planUsage.hidden)
 provider.value='codex'
 await provider.onchange()
 assert.equal(elements.codexSession.hidden,false)
+await failedTurn('session_missing','codex')
+assert.equal(recovery()[0].textContent,'新規セッションで再試行')
+await recovery()[0].onclick()
+assert.equal(sent.at(-1).retry,true)
+assert.equal(sent.at(-1).fresh,true)
+assert.equal(sent.at(-1).expectedProvider,'codex')
+await failedTurn('interrupted','codex')
+const interruptedRetry=recovery()[0]
+assert.equal(interruptedRetry.textContent,'新規セッションで再試行')
+assert.match(recovery().at(-1).textContent,/途中.*確定発言.*新規セッション.*重複/)
+msg.value='次の発言'
+msg.oninput({target:msg})
+elements.attach.onchange({target:{files:[{name:'下書き専用.txt'}]}})
+elements.material.onchange({target:{checked:false}})
+elements.fresh.onchange({target:{checked:true}})
+elements.skill.onchange({target:{value:'次のSkill'}})
+elements.ref.onchange({target:{value:'B'}})
+const beforeInterrupted=sent.length
+await Promise.all([interruptedRetry.onclick(),interruptedRetry.onclick()])
+assert.equal(sent.length,beforeInterrupted+1)
+const retried=sent.at(-1)
+assert.equal(retried.retryMessage,'failed-interrupted')
+assert.equal(retried.fresh,true)
+assert.equal(retried.text,'')
+assert.deepEqual(retried.files,[])
+for(const option of ['skill','ref','material','style']) assert(!Object.hasOwn(retried,option))
+assert.equal(history.children.length,2)
+const partial = () => history.children[0].children.find(c=>c.tag==='details')
+assert.equal(partial().open,false)
+assert.match(partial().children[0].textContent,/再試行前.*未完了/)
+assert.equal(partial().children[1].textContent,'<em>未完了</em>')
+assert.equal(partial().children[1].childElementCount,0)
+partial().open=true
+jump.onchange({target:{value:topics[0].id}})
+assert(partial().open)
+assert.equal(msg.value,'次の発言')
+assert.equal(elements.chatFiles.children[0].children[0].textContent,'下書き専用.txt')
+assert.equal(elements.material.checked,false)
+assert.equal(elements.fresh.checked,true)
+assert.equal(elements.skill.value,'次のSkill')
+assert.equal(elements.ref.value,'B')
+// A local destination check has to finish before the retry can leave the app.
+await failedTurn('interrupted','codex')
+const guardedFetch=global.fetch
+let agreed=false, checks=0
+global.confirm = text => {
+  assert.match(text,/再送しますか/)
+  checks++
+  return agreed
+}
+global.fetch = async (url,init) => {
+  const p=JSON.parse(init.body)
+  if (url==='/api/send' && p.retry && !p.confirmRetry) {
+    return {ok:false,json:async()=>({error:'再送しますか？',failure:{code:'verify_retry'}})}
+  }
+  return guardedFetch(url,init)
+}
+const countBefore=sent.length
+await recovery()[0].onclick()
+assert.equal(checks,1)
+assert.equal(sent.length,countBefore)
+assert.equal(msg.value,'次の発言')
+agreed=true
+await recovery()[0].onclick()
+assert.equal(checks,2)
+assert.equal(sent.length,countBefore+1)
+assert.equal(sent.at(-1).confirmRetry,true)
+assert.equal(sent.at(-1).retryView,state.compactionView)
+assert.equal(sent.at(-1).retryMessage,'failed-interrupted')
+delete global.confirm
 global.fetch = originalFetch
 global.setTimeout = realTimer
 status.books.push({title:'破損資料',folderName:'dummy',loadError:'topics.json エラー'})

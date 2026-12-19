@@ -7,7 +7,7 @@ const apiVendors = {
 }
 export const providerName = mode => apiVendors[mode]?.name || (mode === 'chatgpt' ? 'ChatGPT' : 'Codex')
 
-export function setupProviders(api, onUpdate) {
+export function setupProviders(api, onUpdate, progress) {
   let current, polling, generation = 0, busy = false
   const panel = $('provider')
   const actions = ['provider', 'verifyChat', 'profile', 'login', 'cancelLogin',
@@ -68,7 +68,8 @@ export function setupProviders(api, onUpdate) {
         try {
           const status = await api('status')
           if (ticket !== generation) return
-          if (status.provider !== mode) throw Error('接続方法が変更されました。画面を再読み込みしてください。')
+          if (status.provider !== mode || status.libraryView !== data.libraryView)
+            throw Error('保存先または接続方法が変更されました。画面を再読み込みしてください。')
           if (status.connection?.pending) return render(status)
           onUpdate(status)
           if (status.connection?.connected && !status.connection.error) {
@@ -76,13 +77,16 @@ export function setupProviders(api, onUpdate) {
             if (!status.ai) await run('refresh')
           }
         } catch (e) {
-          if (ticket === generation) message(e.message)
+          if (ticket === generation) {
+            message(e.message)
+            progress('',e.message)
+          }
         }
       }, 1200)
       return
     }
     const status = []
-    if (c.connected || data.ai || c.account) {
+    if (c.connected || data.ai || (c.account && !c.failure)) {
       status.push(c.account ? c.account + ' でログイン中' : '接続済み')
       if (chat && c.persistent === false) status.push('認証情報は起動中のみ保持します。')
       if (!data.ai && !c.error && c.connected) status.push('モデルを取得してください。')
@@ -92,26 +96,34 @@ export function setupProviders(api, onUpdate) {
   }
 
   async function run(action, extra = {}) {
-    if (busy) return
+    if (busy || (current.connection?.pending && action !== 'cancel')) return
     clearTimeout(polling)
     generation++
     lock(true)
+    progress(action)
     message(action === 'refresh' ? 'モデルを取得中…' : '接続情報を更新中…')
-    let refresh = false
+    let refresh = false, failure = ''
     try {
       const result = await api('provider', {provider:panel.value, action, ...extra})
       onUpdate(result)
-      if (action === 'login' && result.connection?.connected && !result.connection.pending) {
+      if (action === 'login' && result.connection?.connected && !result.connection.pending && !result.connection.error) {
         welcome(result.connection.profile)
         refresh = !result.ai
       }
     } catch (error) {
       // Refresh may have invalidated the model catalog or expired credentials.
       if (action === 'refresh') {
-        try { onUpdate(await api('status')) } catch { render(current) }
+        try {
+          const state = await api('status')
+          if (state.provider === current.provider && state.libraryView === current.libraryView) onUpdate(state)
+        } catch { render(current) }
       } else render(current)
+      failure = error.message
       message(error.message)
-    } finally { lock(false) }
+    } finally {
+      lock(false)
+      progress('',failure)
+    }
     if (refresh) await run('refresh')
   }
 
@@ -140,5 +152,5 @@ export function setupProviders(api, onUpdate) {
   $('cancelLogin').onclick = () => run('cancel')
   $('disconnect').onclick = () => run('logout')
   $('refreshModels').onclick = () => run('refresh')
-  return render
+  return {render,run}
 }

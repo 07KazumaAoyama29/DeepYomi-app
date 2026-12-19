@@ -43,6 +43,21 @@ def answer(text, **options):
 
 
 class ClaudeTest(unittest.TestCase):
+    def test_http_and_stream_recovery(self):
+        from ai_errors import AIError
+        for response, code in [
+            (reply(dict(error=dict(type="invalid_request_error", message="prompt is too long: private")), 400),
+             "input_too_long"),
+            (reply(b"private", 401), "invalid_key"),
+            (message(dict(type="error", error=dict(type="overloaded_error", message="private"))), "service"),
+            (answer("途中", complete=False), "network"),
+        ]:
+            self.conn.getresponse.return_value = response
+            with self.assertRaises(AIError) as caught:
+                self.ai.ask("対話")
+            self.assertEqual(caught.exception.code, code)
+            self.assertNotIn("private", str(caught.exception))
+
     def setUp(self):
         self.https = self.enterContext(patch("vendor_http.HTTPSConnection"))
         self.conn = self.https.return_value
