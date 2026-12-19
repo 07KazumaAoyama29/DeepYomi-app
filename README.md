@@ -6,7 +6,7 @@
 
 DeepYomi は、本や記事を読んで生まれた問いを AI と掘り下げ、自分の言葉で考察を書く読書アプリです。手元のブラウザで動き、タイトルと短いメモがあれば始められます。
 
-[画面で見る読書の流れ](docs/tour.md) · [紹介 PDF](docs/DeepYomi.pdf) · [Windows 先行版を入手](https://github.com/07KazumaAoyama29/DeepYomi-app/releases/tag/v0.2.0-preview.2) · [利用ガイド](docs/guide.md)
+[画面で見る読書の流れ](docs/tour.md) · [紹介 PDF](docs/DeepYomi.pdf) · [Windows 先行版](https://github.com/07KazumaAoyama29/DeepYomi-app/releases/tag/v0.2.0-preview.2) · [Linux 先行版](https://github.com/07KazumaAoyama29/DeepYomi-app/releases/tag/v0.2.0-preview.3) · [利用ガイド](docs/guide.md)
 
 ## 話が枝分かれしても、最初の問いに戻れる
 
@@ -43,7 +43,19 @@ DeepYomi は、本や記事を読んで生まれた問いを AI と掘り下げ�
 3. 「＋ 資料登録」でタイトルとメモを入力し、「保存して議題一覧へ」→「＋ 手動追加」で最初の問いを登録します。同梱の `examples/walk.md` を使って、**ログインせずに考察まで書けます。**
 4. 終了時は考察の「保存済み」を確認し、タブを閉じて起動時の端末で **Ctrl+C** を押します。
 
-[ZIP の照合方法と動作確認の範囲](docs/windows-preview.md) · [ソースから起動する](docs/guide.md#ソース版を使う場合)（Windows・macOS・Linux。Mac 実機は未検証）
+[ZIP の照合方法と動作確認の範囲](docs/windows-preview.md)
+
+## Linux で始める
+
+**[Linux 先行版 v0.2.0-preview.3 をダウンロード](https://github.com/07KazumaAoyama29/DeepYomi-app/releases/tag/v0.2.0-preview.3)**（Ubuntu 22.04 デスクトップ向け）
+
+端末で `uname -m` を実行します。`x86_64` なら x86_64 版、`aarch64` なら arm64 版を選び、`.tar.gz` と同名の `.sha256` を保存してください。[照合と展開の手順](docs/linux-preview.md) に沿って展開し、DeepYomi フォルダで `./DeepYomi` を実行します。Python と Node.js の追加インストールは不要です。
+
+**実機のデスクトップでの操作は未確認です。** 両 CPU とも Ubuntu 22.04 で起動・保存・再起動とブラウザ操作を自動検証しました。既定ブラウザの自動起動、日本語 IME、ChatGPT の実際の認可と資格情報の保存、各 AI への実接続、他のディストリビューションでの動作は未確認です。
+
+## ソースから起動する
+
+[Windows・macOS・Linux のセットアップ手順](docs/guide.md#ソース版を使う場合)を参照してください。Mac アプリは検証中で、配布ファイルはまだありません。
 
 ## AI と読書データ
 

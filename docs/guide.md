@@ -18,7 +18,9 @@
 
 ## はじめに
 
-先行配布の対象は Windows x86_64 です。Windows 11 と Ubuntu 24.04（WSL、x86_64）で保存・再起動を確認しています。先行公開前の検証版では [ChatGPT 公式 OAuth で読書から振り返りまで](phase6-windows.md) と [Windows 先行版の長文・PDF・画像・検索](phase8-windows.md) を確認しました。Mac 実機と API キーでの実通信は未確認です。[別の Windows PC での初回起動と Codex CLI の対話](phase11-windows.md) も確認しました。[現在の Windows 先行版](https://github.com/07KazumaAoyama29/DeepYomi-app/releases/tag/v0.2.0-preview.2) は未署名です。
+先行配布の対象は Windows x86_64 と Ubuntu 22.04（x86_64・ARM64）です。[Linux 先行版](linux-preview.md) は自動検証を行いました。実機のデスクトップ操作・日本語 IME・既定ブラウザの自動起動・外部 AI への実接続・認証情報の保存は未確認です。Mac は検証中です。
+
+Windows では先行公開前に [ChatGPT 公式 OAuth で読書から振り返りまで](phase6-windows.md)、[長文・PDF・画像・検索](phase8-windows.md)、[別の PC での初回起動と Codex CLI の対話](phase11-windows.md) を確認しました。API キーでの実通信は未確認です。[現在の Windows 先行版](https://github.com/07KazumaAoyama29/DeepYomi-app/releases/tag/v0.2.0-preview.2) は未署名です。
 
 Windows 同梱版を使う前に [Windows 版の追加条件と起動手順](../START.md) を確認してください。追加条件の対象は Python に含まれる Microsoft のコードです。初回起動時は同意する場合に「はい」を選びます。「いいえ」を選ぶと終了します。
 

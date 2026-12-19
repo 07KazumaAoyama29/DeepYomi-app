@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: ${{ matrix.os == 'Linux' && '3.12.16' || '3.12.10' }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
@@ -76,3 +76,16 @@ jobs:
       - name: Run tests with temporary data and simulated providers
         if: success() || failure()
         run: sh ./DeepYomi.command test
+      # Only stage the tested Linux pair on explicit release builds. No release
+      # token or repository write permissions are available to this workflow.
+      - name: Stage verified Linux preview
+        if: success() && runner.os == 'Linux' && startsWith(github.event.head_commit.message, 'Stage Linux preview ')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: DeepYomi-Linux-${{ matrix.cpu }}
+          path: |
+            dist/DeepYomi-Linux-${{ matrix.cpu }}.tar.gz
+            dist/DeepYomi-Linux-${{ matrix.cpu }}.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
