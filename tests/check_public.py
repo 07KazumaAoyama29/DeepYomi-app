@@ -5,8 +5,9 @@ tracked working files and optionally the outer ZIP/tar.gz members in dist.
 This is a heuristic. Review authors, artwork, nested packages and prose
 manually before publishing. No untracked workspace scan or archive extraction.
 """
+import argparse
 from collections import Counter
-from hashlib import sha256
+from hashlib import file_digest, sha256
 from pathlib import Path
 import re
 import subprocess
@@ -19,6 +20,10 @@ ROOT = Path(__file__).resolve().parents[1]
 # The exact upstream cryptography and rpds binaries reviewed for Rust build
 # paths. Updating either wheel triggers a new review for matching paths.
 REVIEWED_BUILD_PATHS = {
+    # PyPI cryptography 51.0.1, cp311-abi3 manylinux 2.28 / 2.34 aarch64.
+    # Verified wheel digests and Cargo registry paths in the native module.
+    "2108c3133e235f810be6fed3428a39a7e4dc9f8c2ed9a2ddf29fba8f774e7c26",
+    "55a2172f3e1f53a30b53b4a9ca603ac81859e6bebc56ef323c9b6c7a02399d50",
     "2ae1a27cbab160132751b03aea62b83a397ba1c050e17e786204c1061dc3468b",
     "f2151350525864528ac0664f461ea49444b787834f05a0c96f34fb3ac2690046",
     "a4293d463889c7d16c69908e36d32a3ee2c983cfe76eb24ff207bdf9a1a3d424",
@@ -50,8 +55,39 @@ def git(*args, data=None):
     return subprocess.check_output(["git", *args], cwd=ROOT, input=data)
 
 
-def check(archives=False):
+def linux_runtime_digests(path, runtime):
+    """Recognize only unchanged CPython binaries from the reviewed runner release."""
+    # actions/python-versions release 3.12.16-40260402378, Ubuntu 22.04.
+    upstream = {
+        "DeepYomi-Linux-x86_64.tar.gz": "ebdd874c6bb02d1ade9069da60b6b09f8346ba0ae0db11e60e6ce90cf5542fb7",
+        "DeepYomi-Linux-arm64.tar.gz": "3d21bfd81696dfcea3eb6007d2e6085f4abd114a3d402d1c9af088647ab8c1f9",
+    }
+    if path.name not in upstream or not path.resolve().is_relative_to(ROOT / "dist"):
+        raise ValueError("Select a Linux candidate within dist")
+    with path.open("rb") as stream:
+        digest = file_digest(stream, "sha256").hexdigest()
+    if path.with_name(path.name + ".sha256").read_text("ascii").split() != [digest, path.name]:
+        raise ValueError("Candidate hash mismatch")
+    result = {}
+    with runtime.open("rb") as stream:
+        if file_digest(stream, "sha256").hexdigest() != upstream[path.name]:
+            raise ValueError("Unexpected upstream archive or CPU")
+        stream.seek(0)
+        with tarfile.open(fileobj=stream, mode="r:gz") as archive:
+            for item in archive:
+                name = item.name.removeprefix("./")
+                if not item.isfile() or not re.fullmatch(
+                        r"lib/(libpython3\.12\.so\.1\.0|python3\.12/lib-dynload/[^/]+\.so)", name):
+                    continue
+                data = archive.extractfile(item).read()
+                if set(RULES["home path"].findall(data)) == {b"/home/" + b"runner/"}:
+                    result["DeepYomi/_internal/" + name[4:]] = sha256(data).digest()
+    return result
+
+
+def check(archives=False, linux_preview=None):
     counts, hits = Counter(), set()
+    python_files = linux_runtime_digests(*linux_preview) if linux_preview else {}
 
     def inspect(scope, name, data=b""):
         counts[scope] += 1
@@ -63,6 +99,10 @@ def check(archives=False):
             if pattern.search(data):
                 if label == "home path" and sha256(data).hexdigest() in REVIEWED_BUILD_PATHS:
                     counts["reviewed third-party binaries"] += 1
+                    continue
+                if (label == "home path" and linux_preview and scope == linux_preview[0].name
+                        and name in python_files and sha256(data).digest() == python_files[name]):
+                    counts["verified upstream CPython binaries"] += 1
                     continue
                 hits.add((scope, label, name))
         if scope in {"working", "blob", "commit", "tag"} and b"\0" not in data:
@@ -101,9 +141,10 @@ def check(archives=False):
         if reader.wait():
             raise RuntimeError("Git scan failed")
 
-    if archives:
+    if archives or linux_preview:
         dist = ROOT / "dist"
-        files = sorted([*dist.glob("DeepYomi-*.zip"), *dist.glob("DeepYomi-*.tar.gz")])
+        files = [linux_preview[0]] if linux_preview else sorted(
+            [*dist.glob("DeepYomi-*.zip"), *dist.glob("DeepYomi-*.tar.gz")])
         if not files:
             raise RuntimeError("No release files")
         for path in files:
@@ -115,6 +156,8 @@ def check(archives=False):
                         inspect(path.name, member.filename, archive.read(member))
             else:
                 with tarfile.open(path, "r:gz") as archive:
+                    if linux_preview and archive.extractfile("DeepYomi/VERSION").read() != (ROOT / "VERSION").read_bytes():
+                        raise ValueError("Candidate version mismatch")
                     for member in archive:
                         data = archive.extractfile(member).read() if member.isfile() else member.linkname.encode()
                         inspect(path.name, member.name, data)
@@ -126,4 +169,9 @@ def check(archives=False):
 
 
 if __name__ == "__main__":
-    raise SystemExit(check("--archives" in sys.argv[1:]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--archives", action="store_true")
+    options.add_argument("--linux-preview", nargs=2, type=Path, metavar=("CANDIDATE", "UPSTREAM_PYTHON"))
+    args = parser.parse_args()
+    raise SystemExit(check(args.archives, args.linux_preview))

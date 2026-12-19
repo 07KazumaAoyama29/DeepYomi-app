@@ -4,6 +4,8 @@
 
 ## Windows
 
+公開済みの Windows 先行版の検査を再現するときは、対応する [v0.2.0-preview.2 のソース](https://github.com/07KazumaAoyama29/DeepYomi-app/tree/v0.2.0-preview.2) を使います。この検証ブランチの VERSION は次の候補を示します。
+
 PowerShell でリポジトリのルートから実行します。
 
 ```powershell
@@ -34,7 +36,7 @@ sh ./Build.command
 
 Linux では binutils が必要です。古い環境にも配布する場合は、サポートする最も古い glibc 環境でビルドして対象環境で動作を確認してください。Mac では実行する Python のアーキテクチャが対象の Mac と一致することを確認します。
 
-ビルド後は同じ OS・CPU 上で、生成した tar.gz と隣の `.sha256` を使って検証します。対象別のコマンドと実機確認の手順は [Mac・Linux の配布前チェック](phase13-macos-linux.md) を参照してください。
+ビルド後は同じ OS・CPU 上で、生成した tar.gz と隣の `.sha256` を使って検証します。[Linux 先行版の確認と Mac アプリの検査](phase15.md) を参照してください。
 
 ## 成果物と検証
 

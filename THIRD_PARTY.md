@@ -4,6 +4,8 @@ DeepYomi 本体のライセンスは同じフォルダの `LICENSE` に記載し
 
 ## Python 同梱版
 
+- macOS・Linux の先行配布候補には `licenses/CPython.txt` も収録します。対象の Python の版に合わせた第三者ソフトウェアと Expat の表記です。Mac のアプリ版では PyObjC の Cocoa フレームワークの文書に加え、[PyObjC Core 13.1 のソース配布物](https://pypi.org/project/pyobjc-core/13.1/#files) の License.txt を `licenses/pyobjc-core-13.1.txt` に収録します。
+- Linux の `licenses/linux/system.tsv` は OS から読み込むようにしたライブラリと、ビルド環境でのパッケージ情報です。記載の版をインストールする必要はありません。Python が利用するシステムの OpenSSL は OS の更新によって変わります。
 - Mac・Linux の検証版には `licenses/POSIX-Rust.txt` を収録します。cryptography 51.0.1・rpds-py 2026.9.1 の Rust 依存物、OpenSSL の表記です。Python と cryptography が読み込んだ OpenSSL の版は末尾に記録されます。ソースからビルドした場合は配布済みの wheel と異なる版を使うことがあります。[OpenSSL のライセンス](https://openssl-library.org/source/license/)を参照してください。共通の表記は `notices/Windows-Rust.txt` の見出しを除いた部分、補足は `notices/POSIX-Rust.txt` にあります。複数環境の依存物とビルド用の部品も含みます。
 - `licenses/Python.txt` に Python の配布元の表記、`licenses/<パッケージ名>/` にビルド環境から取得したライセンス、著作権表示などを収録します。
 - `licenses/build-packages.txt` はビルド環境の Python とパッケージのバージョン一覧です。ビルド専用のツールも含み、OS 由来の共有ライブラリは列挙していません。

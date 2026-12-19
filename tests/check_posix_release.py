@@ -151,6 +151,10 @@ def browser_check(port, home, data, book_id):
 
 
 def check_mac_app(app, cpu):
+    assert (app / "licenses/pyobjc-core-13.1.txt").read_bytes() == (ROOT / "notices/pyobjc-core-13.1.txt").read_bytes()
+    if not any(p.name.lower() == "license.txt" and p.parent.name.lower() == "pyobjc-framework-cocoa"
+               for p in (app / "licenses").glob("*/*")):
+        raise ValueError("Missing PyObjC Cocoa notice")
     bundle = app / "DeepYomi.app"
     exe = bundle / "Contents/MacOS/DeepYomi"
     info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())

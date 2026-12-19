@@ -51,6 +51,28 @@ jobs:
         run: |
           export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
           .venv/bin/python tests/check_posix_release.py --browser --preview "dist/DeepYomi-${{ matrix.os }}-${{ matrix.cpu }}.tar.gz"
+      - name: Check Linux candidate in a clean Ubuntu environment
+        if: runner.os == 'Linux'
+        run: |
+          archive="dist/DeepYomi-Linux-${{ matrix.cpu }}.tar.gz"
+          docker build -t deepyomi-check - <<'EOF'
+          FROM ubuntu:22.04
+          RUN apt-get update && apt-get install --no-install-recommends -y libbz2-1.0 libssl3 libffi8 libgcc-s1 liblzma5 libstdc++6 libuuid1 zlib1g
+          EOF
+          docker run --rm --network none --read-only --user 65534:65534 --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /tmp:exec,nosuid,nodev \
+            -e HOME=/tmp -w /tmp -i deepyomi-check sh -ec '
+              tar -xzf -
+              ./DeepYomi/DeepYomi --self-test
+            ' < "$archive"
+      - name: Screen Linux archive and verify upstream Python binaries
+        if: runner.os == 'Linux'
+        run: |
+          cpu="${{ matrix.cpu }}"
+          arch="$cpu"
+          if [ "$cpu" = x86_64 ]; then arch=x64; fi
+          curl -fsSL --retry 2 "https://github.com/actions/python-versions/releases/download/3.12.16-40260402378/python-3.12.16-linux-22.04-$arch.tar.gz" -o "$RUNNER_TEMP/python.tgz"
+          python3 tests/check_public.py --linux-preview "dist/DeepYomi-Linux-$cpu.tar.gz" "$RUNNER_TEMP/python.tgz"
       - name: Run tests with temporary data and simulated providers
         if: success() || failure()
         run: sh ./DeepYomi.command test

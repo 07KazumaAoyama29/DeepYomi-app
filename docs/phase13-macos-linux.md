@@ -1,6 +1,6 @@
 # Mac・Linux の配布前チェック
 
-現在は検証用です。公開済みの Windows 先行版と版番号を共有します。GitHub Actions で作成したファイルは配布しません。
+Phase 13 当時の手順です。現在のバージョンと Mac の起動形式は [Phase 15](phase15.md) を参照してください。GitHub Actions で作成したファイルは配布しません。
 
 追加のブラウザ操作と同梱物の照合は [Phase 14 の検証記録](phase14-macos-linux.md) を参照してください。
 

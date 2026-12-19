@@ -231,6 +231,11 @@ def main():
         notices(app)
         if system == "Linux":
             linux_notices(app, external=external)
+        elif system == "macOS":
+            # The core wheel omits License.txt, present in the 13.1 sdist.
+            if distribution("pyobjc-core").version != "13.1":
+                raise ValueError("Review PyObjC Core license for the new version")
+            shutil.copyfile(ROOT / "notices/pyobjc-core-13.1.txt", app / "licenses/pyobjc-core-13.1.txt")
         package_documents(app, windows)
         exe = app / {"Windows": "DeepYomi.exe", "Linux": "DeepYomi.command",
                      "macOS": "DeepYomi.app/Contents/MacOS/DeepYomi"}[system]
