@@ -20,7 +20,7 @@
 | --- | --- |
 | プロジェクトを紹介する | [DeepYomi のキャラクター](DeepYomi-mascot.png)。透明背景の PNG。イラスト3枚とも本体と同じ [MIT](../LICENSE) |
 | アプリを一枚で見せる | [対話画面](dialogue.png)。「問いごとに AI と対話しながら、一冊で共通の考察を書く」と説明する |
-| 読書の流れを見せる | [画面ツアー](tour.md) または [3ページの PDF](DeepYomi.pdf) |
+| 読書の流れを見せる | [画面ツアー](tour.md) |
 | 起動後に使ってもらう | [サンプルの読書メモ](../examples/walk.md) |
 | Windows 版の配布ページに掲載する | [リリースノート案](windows-preview.md) |
 

@@ -26,7 +26,7 @@ Windows 同梱版を使う前に [Windows 版の追加条件と起動手順](STA
 
 ### Python 同梱版を使う場合
 
-Windows 先行版は、まず [ZIP の確認](windows-preview.md#zip-の確認) に従って照合してください。アーカイブをフォルダごと展開します。実行ファイルと `_internal` は一緒に置いてください。Python・Node.js のインストールは不要です。同梱の [START.md](START.md) も参照してください。
+Windows 先行版は、まず [ZIP ファイルの照合](windows-preview.md#2-zip-ファイルを照合する) に従って照合してください。アーカイブをフォルダごと展開します。実行ファイルと `_internal` は一緒に置いてください。Python・Node.js のインストールは不要です。同梱の [START.md](START.md) も参照してください。
 
 | OS | 起動方法 |
 |---|---|

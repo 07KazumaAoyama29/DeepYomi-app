@@ -1,4 +1,4 @@
-[DeepYomi](../README.md)　/　画面ツアー　·　[紹介 PDF](DeepYomi.pdf)
+[DeepYomi](../README.md)　/　画面ツアー
 
 # 「初めて見る景色だから」だと思っていた
 
