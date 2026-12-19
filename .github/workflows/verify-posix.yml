@@ -1,0 +1,49 @@
+name: Verify macOS and Linux bundles
+
+on:
+  push:
+    branches: [ci/phase13-macos-linux]
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    name: ${{ matrix.runner }} / ${{ matrix.cpu }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: macos-15, os: macOS, cpu: arm64}
+          - {runner: macos-15-intel, os: macOS, cpu: x86_64}
+          - {runner: ubuntu-22.04, os: Linux, cpu: x86_64}
+          - {runner: ubuntu-22.04-arm, os: Linux, cpu: arm64}
+    env:
+      PYTHONUTF8: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Build on the target OS
+        run: |
+          uname -sm
+          python3 -V
+          sh ./Build.command
+          .build-venv/bin/python -m pip check
+      - name: Verify checksum, extract, launch, save and restart
+        run: |
+          python3 tests/check_posix_release.py "dist/DeepYomi-${{ matrix.os }}-${{ matrix.cpu }}.tar.gz"
+      - name: Run tests with temporary data and simulated providers
+        if: success() || failure()
+        run: sh ./DeepYomi.command test

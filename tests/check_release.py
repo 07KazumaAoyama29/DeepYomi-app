@@ -30,7 +30,8 @@ def request(port, action, **data):
 
 
 def smoke(folder):
-    executable = folder.resolve() / ("DeepYomi.exe" if os.name == "nt" else "DeepYomi")
+    launcher = {"win32": "DeepYomi.exe", "darwin": "DeepYomi.command"}.get(sys.platform, "DeepYomi")
+    executable = folder.resolve() / launcher
     with tempfile.TemporaryDirectory(prefix="読書テスト ") as tmp:
         home = Path(tmp)
         env = dict(os.environ, LOCALAPPDATA=tmp, HOME=tmp, USERPROFILE=tmp, XDG_CONFIG_HOME=tmp,

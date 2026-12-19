@@ -1,0 +1,70 @@
+"""Test a locally built tarball on its target OS. Do not run untrusted archives."""
+import hashlib
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+from check_release import smoke
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def check(archive):
+    system = {"darwin": "macOS", "linux": "Linux"}[sys.platform]
+    cpu = platform.machine().lower().replace("aarch64", "arm64")
+    if archive.name != f"DeepYomi-{system}-{cpu}.tar.gz":
+        raise ValueError("Archive name does not match the current OS and CPU")
+    with archive.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    checksum = archive.with_name(archive.name + ".sha256")
+    if checksum.read_text(encoding="ascii").split() != [digest, archive.name]:
+        raise ValueError("Checksum mismatch")
+    with tempfile.TemporaryDirectory(prefix="読書 アプリ ") as tmp:
+        root = Path(tmp)
+        app = root / "DeepYomi"
+        with tarfile.open(archive, "r:gz") as bundle:
+            for item in bundle.getmembers():
+                if (not item.name.startswith("DeepYomi/") and item.name != "DeepYomi"
+                        or ".." in Path(item.name).parts or item.uid or item.gid
+                        or item.uname or item.gname):
+                    raise ValueError(f"Unexpected archive entry: {item.name}")
+                if "readline" in Path(item.name).name.lower() and system == "Linux":
+                    raise ValueError(f"Unexpected Readline dependency: {item.name}")
+            bundle.extractall(root, filter="data")
+        for link in app.rglob("*"):
+            if link.is_symlink() and not link.resolve(strict=True).is_relative_to(app):
+                raise ValueError(f"External link: {link.name}")
+        for name in ("VERSION", "LICENSE", "START.md", "THIRD_PARTY.md",
+                     "examples/walk.md", "DeepYomi.command"):
+            if (app / name).read_bytes() != (ROOT / name).read_bytes():
+                raise ValueError(f"Wrong or outdated file: {name}")
+        for name in ("licenses/Python.txt", "licenses/build-packages.txt"):
+            if not (app / name).stat().st_size:
+                raise ValueError(f"Missing notice: {name}")
+        for name in ("DeepYomi", "DeepYomi.command"):
+            if not os.access(app / name, os.X_OK):
+                raise ValueError(f"Not executable: {name}")
+        if system == "macOS":
+            archs = subprocess.check_output(["lipo", "-archs", app / "DeepYomi"], text=True)
+            if cpu not in archs.split():
+                raise ValueError(f"Unexpected Mach-O architecture: {archs}")
+        else:
+            with (app / "DeepYomi").open("rb") as stream:
+                header = stream.read(20)
+            if header[:6] != b"\x7fELF\x02\x01" or int.from_bytes(header[18:20], "little") != {
+                    "x86_64": 62, "arm64": 183}[cpu]:
+                raise ValueError("Unexpected ELF architecture")
+        names = sorted({p.name for p in (app / "_internal").rglob("lib*")
+                        if p.is_file() and (".so" in p.name or p.suffix == ".dylib")})
+        print("Native libraries for review:", ", ".join(names), flush=True)
+        smoke(app)
+        print("Verified:", archive.name, digest)
+
+
+if __name__ == "__main__":
+    check(Path(sys.argv[1]))

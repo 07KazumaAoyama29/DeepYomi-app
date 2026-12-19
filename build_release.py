@@ -129,8 +129,7 @@ def main():
             with archive.open("rb") as src:
                 shutil.copyfileobj(src, stage)
         os.replace(stage.name, target)
-        if windows:
-            write_checksum(target)
+        write_checksum(target)
         print(target)
 
 
