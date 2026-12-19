@@ -188,7 +188,18 @@ def main():
             linux_notices(app)
         package_documents(app, windows)
         exe = app / ("DeepYomi.exe" if windows else "DeepYomi.command")
-        subprocess.run([str(exe), "--self-test"], cwd=base, check=True, timeout=60)
+        result = subprocess.run([str(exe), "--self-test"], cwd=base, check=True, timeout=60,
+                                stdout=None if windows else subprocess.PIPE, text=True)
+        if not windows:
+            print(result.stdout, end="")
+            versions = [s for s in result.stdout.splitlines() if s.startswith(("Python SSL:", "cryptography SSL:"))]
+            if len(versions) != 2:
+                raise RuntimeError("Missing OpenSSL runtime information")
+            with (app / "licenses/POSIX-Rust.txt").open("a", encoding="utf-8", newline="\n") as credits:
+                credits.write("\nOpenSSL runtime versions in the packaged self-test\n")
+                credits.write("\n".join(versions) + "\n")
+                credits.write("OpenSSL 3 and later: see the Apache License 2.0 above.\n")
+                credits.write("https://openssl-library.org/source/license/\n")
         if windows:
             archive = Path(shutil.make_archive(str(base / name), "zip", app.parent, app.name))
         else:

@@ -9,6 +9,29 @@ import build_release
 
 
 class ReleaseNoticesTest(unittest.TestCase):
+    def test_intel_source_build_checks_runtime_without_wheel_manifest(self):
+        from check_posix_release import check_rust_notices
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp)
+            sboms = app / "_internal/cryptography-51.0.1.dist-info/sboms"
+            sboms.mkdir(parents=True)
+            (sboms / "cryptography-rust.cyclonedx.json").write_text('{"components":[]}')
+            folder = app / "licenses"
+            folder.mkdir()
+            (folder / "build-packages.txt").write_text("cryptography 51.0.1\nrpds-py 2026.9.1\n")
+            runtime = "Python SSL: OpenSSL 3.0.16\ncryptography SSL: OpenSSL 3.5.0\n"
+            (folder / "POSIX-Rust.txt").write_text("\n" + runtime)
+            with patch("sys.platform", "darwin"), patch("platform.machine", return_value="x86_64"), \
+                    patch("builtins.print"):
+                check_rust_notices(app, set(), set(), runtime)
+                with self.assertRaises(ValueError):
+                    check_rust_notices(app, set(), set(), runtime.replace("3.5.0", "3.5.1"))
+                with patch("platform.machine", return_value="arm64"), self.assertRaises(FileNotFoundError):
+                    check_rust_notices(app, set(), set(), runtime)
+                (sboms / "sbom.json").write_text('{"components":[{"name":"openssl","version":"4.1.1"}]}')
+                with self.assertRaisesRegex(ValueError, "differs"):
+                    check_rust_notices(app, set(), set(), runtime)
+
     def test_posix_notices_include_shared_and_platform_specific_credits(self):
         with tempfile.TemporaryDirectory() as tmp:
             app = Path(tmp)

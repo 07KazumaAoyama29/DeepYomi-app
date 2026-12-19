@@ -41,7 +41,9 @@ def smoke(folder, browser_check=None):
             env["PATH"] = os.pathsep.join([os.path.join(windows, "System32"), windows])
         for key in ("PYTHONPATH","PYTHONHOME","DEEPYOMI_CODEX","OPENAI_API_KEY","ANTHROPIC_API_KEY"):
             env.pop(key, None)
-        subprocess.run([str(executable), "--self-test"], env=env, cwd=tmp, check=True, timeout=60)
+        result = subprocess.run([str(executable), "--self-test"], env=env, cwd=tmp, check=True, timeout=60,
+                                stdout=subprocess.PIPE, text=True)
+        print(result.stdout, end="")
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
@@ -100,6 +102,7 @@ def smoke(folder, browser_check=None):
                     p.send_signal(signal.SIGTERM if os.name=="nt" else signal.SIGINT)
                 p.wait(timeout=10)
         print("Packaged launch, assets, save and restart OK")
+        return result.stdout
 
 
 if __name__ == "__main__":

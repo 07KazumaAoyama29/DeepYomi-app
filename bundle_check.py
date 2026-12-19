@@ -25,6 +25,12 @@ def check():
     elif sys.platform == "linux":
         from keyring.backends.SecretService import secretstorage
         print("Linux Secret Service bindings loaded")
+    if sys.platform in ("linux", "darwin"):
+        import ssl
+        from cryptography.hazmat.backends.openssl.backend import backend
+        # Source builds may link a different library from the published wheels.
+        print("Python SSL:", ssl.OPENSSL_VERSION)
+        print("cryptography SSL:", backend.openssl_version_text())
 
     root = Path(__file__).resolve().parent
     for file in (POLICY, root / "skills/別の視点/SKILL.md",

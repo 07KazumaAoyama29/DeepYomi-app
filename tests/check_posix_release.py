@@ -18,7 +18,7 @@ from check_release import request, smoke
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def inspect_native_files(app, system):
+def inspect_native_files(app, system, self_test):
     """Report version requirements and embedded crate names without build paths."""
     versions, crates, revisions = set(), set(), set()
     for path in app.rglob("*"):
@@ -36,7 +36,7 @@ def inspect_native_files(app, system):
             needs = info.partition(b"Version needs section")[2]
             versions.update(tuple(map(int, v.split(b"."))) for v in re.findall(rb"Name: GLIBC_([0-9.]+)", needs))
     print("Embedded Rust versions for review:", ", ".join(c.decode() for c in sorted(crates)))
-    check_rust_notices(app, crates, revisions)
+    check_rust_notices(app, crates, revisions, self_test)
     if system == "Linux":
         print("Highest GLIBC version in ELF requirements:", ".".join(map(str, max(versions))))
     else:
@@ -49,19 +49,33 @@ def inspect_native_files(app, system):
                 print("macOS launcher:", line)
 
 
-def check_rust_notices(app, crates, revisions):
+def check_rust_notices(app, crates, revisions, self_test):
     packages = (app / "licenses/build-packages.txt").read_text(encoding="utf-8").lower()
     if not {"cryptography 51.0.1", "rpds-py 2026.9.1"}.issubset(packages.splitlines()):
         raise ValueError("Review Rust notices against changed Python wheels")
     notices = (app / "licenses/POSIX-Rust.txt").read_text(encoding="utf-8")
     expected = {name.decode() + "/" for name in crates}
     expected.update("rust-lang/rust @ " + rev.decode() + "-COPYRIGHT" for rev in revisions)
-    # The wheel ships separate manifests for its Rust crates and bundled OpenSSL.
+    # Compare the frozen process to the build, even for source-built cryptography.
+    runtime = {}
+    for label in ("Python", "cryptography"):
+        line, = (s for s in self_test.splitlines() if s.startswith(label + " SSL:"))
+        match = re.match(r"\w+ SSL: OpenSSL ([34]\.\d+\.\d+)\b", line)
+        if not match or "\n" + line + "\n" not in notices:
+            raise ValueError(f"Review {label} OpenSSL runtime and license")
+        runtime[label] = match[1]
+    # Intel Mac builds from source lack the wheel's OpenSSL manifest.
     sboms, = (app / "_internal").glob("cryptography-*.dist-info/sboms")
     for file in ("cryptography-rust.cyclonedx.json", "sbom.json"):
+        if (file == "sbom.json" and not (sboms / file).exists()
+                and sys.platform == "darwin" and platform.machine() == "x86_64"):
+            print("Intel Mac source build: checked packaged OpenSSL version", runtime["cryptography"])
+            continue
         for item in json.loads((sboms / file).read_text(encoding="utf-8"))["components"]:
             name, version = item["name"], item["version"]
             if name == "openssl" and file == "sbom.json":
+                if runtime["cryptography"] != version:
+                    raise ValueError("OpenSSL runtime differs from wheel manifest")
                 expected.add(f"OpenSSL {version} -")
             elif not name.startswith("cryptography-"):
                 expected.add(f"{name}-{version}/")
@@ -162,8 +176,8 @@ def check(archive, browser=False):
         names = sorted({p.name for p in (app / "_internal").rglob("lib*")
                         if p.is_file() and (".so" in p.name or p.suffix == ".dylib")})
         print("Native libraries for review:", ", ".join(names), flush=True)
-        inspect_native_files(app, system)
-        smoke(app, browser_check if browser else None)
+        self_test = smoke(app, browser_check if browser else None)
+        inspect_native_files(app, system, self_test)
         if system == "Linux":
             check_linux_notices(app)
         print("Verified:", archive.name, digest)
