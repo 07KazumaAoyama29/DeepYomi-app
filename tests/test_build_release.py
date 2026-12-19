@@ -9,6 +9,26 @@ import build_release
 
 
 class ReleaseNoticesTest(unittest.TestCase):
+    def test_linux_cffi_requires_identical_extension_and_notice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            name = "_cffi_backend.cpython-312-example.so"
+            wheel = SimpleNamespace(version="1.0", files=[name], locate_file=root.joinpath)
+            (root / name).write_bytes(b"original")
+            for case, binary, licensed in (("ok", b"original", True), ("changed", b"other", True),
+                                           ("missing", b"original", False)):
+                app = root / case
+                (app / "_internal").mkdir(parents=True)
+                (app / "_internal" / name).write_bytes(binary)
+                (app / "licenses/cffi").mkdir(parents=True)
+                if licensed:
+                    (app / "licenses/cffi/LICENSE").write_text("license")
+                with patch("build_release.debian_owner", return_value=None), \
+                        patch("build_release.distribution", return_value=wheel), patch("builtins.print"):
+                    build_release.linux_notices(app, root / "unused")
+                row = (app / "licenses/linux/libraries.tsv").read_text().splitlines()[1]
+                self.assertEqual(row.split("\t")[-1], "../cffi/LICENSE" if case == "ok" else "REVIEW")
+
     def test_linux_notices_record_provenance_and_unmatched_libraries(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

@@ -1,5 +1,5 @@
 """Build a portable, offline-tested archive on the target OS, never upload it."""
-from importlib.metadata import distributions
+from importlib.metadata import distribution, distributions
 import hashlib
 import os
 from pathlib import Path
@@ -115,6 +115,14 @@ def linux_notices(app, common=Path("/usr/share/common-licenses")):
             if python_lib.is_file() and python_lib.read_bytes() == library.read_bytes():
                 info = f"Python\t{platform.python_version()}\t-\t-"
                 notice = "../Python.txt"
+        elif library.name.startswith("_cffi_backend."):
+            # This extension lives beside system libraries in PyInstaller's tree.
+            wheel = distribution("cffi")
+            if (any(str(p) == library.name for p in wheel.files or ())
+                    and wheel.locate_file(library.name).read_bytes() == library.read_bytes()
+                    and (dest.parent / "cffi/LICENSE").is_file()):
+                info = f"cffi\t{wheel.version}\t-\t-"
+                notice = "../cffi/LICENSE"
         if notice == "REVIEW":
             print("Review Linux library:", library.name)
         rows.append(f"{library.name}\t{digest}\t{info}\t{notice}")
