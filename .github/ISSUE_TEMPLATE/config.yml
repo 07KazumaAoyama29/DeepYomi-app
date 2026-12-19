@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: よくある質問
+    url: https://github.com/07KazumaAoyama29/DeepYomi-app/blob/main/docs/faq.md
+    about: 料金、AI 接続、起動方法、読書データの保存などについて確認できます。
+  - name: メールで問い合わせる
+    url: https://github.com/07KazumaAoyama29/DeepYomi-app/blob/main/README.md#問い合わせ
+    about: 使い方の質問や、公開したくない感想はこちらから開発者に連絡できます。
+  - name: セキュリティ上の問題を報告する
+    url: https://github.com/07KazumaAoyama29/DeepYomi-app/blob/main/SECURITY.md
+    about: 読書データや認証情報の漏えいが疑われる場合は、公開せずにメールでお知らせください。

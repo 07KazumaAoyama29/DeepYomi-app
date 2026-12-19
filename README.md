@@ -7,7 +7,8 @@
     <a href="docs/tour.md">画面ツアー</a> ·
     <a href="docs/windows-preview.md">Windows 先行版</a> ·
     <a href="docs/linux-preview.md">Linux 先行版</a> ·
-    <a href="docs/guide.md">利用ガイド</a>
+    <a href="docs/guide.md">利用ガイド</a> ·
+    <a href="docs/faq.md">よくある質問</a>
   </p>
 </div>
 
@@ -64,8 +65,17 @@ DeepYomi は、そうした問いをめぐって AI と議論を深め、思考�
 
 ## 問い合わせ
 
-ご意見・不具合は <kazuma-a@akamafu.com> までお送りください（バージョン、OS、架空のメモを使った再現手順を添えてください）。<br>
-※メモや考察、認証情報は送らないでください。セキュリティ上の問題は [SECURITY.md](SECURITY.md) を参照してください。
+料金や AI 接続、読書データの保存については、[よくある質問](docs/faq.md) をご覧ください。
+
+DeepYomi を使って、読書にどんな変化がありましたか？ 使いにくかったところも、ぜひ教えてください。一言でも歓迎します。
+
+**GitHub への投稿は誰でも読めます。** タイトルや本文に個人情報、読書記録、認証情報を含めないでください。
+
+[読書体験の感想を書く](https://github.com/07KazumaAoyama29/DeepYomi-app/issues/new?template=feedback.yml) · [機能を提案する](https://github.com/07KazumaAoyama29/DeepYomi-app/issues/new?template=feature_request.yml) · [不具合を報告する](https://github.com/07KazumaAoyama29/DeepYomi-app/issues/new?template=bug_report.yml)
+
+GitHub アカウントがない方や非公開で相談したい方は、<kazuma-a@akamafu.com> へメールでご連絡ください。不具合の際は、わかる範囲で版番号、OS、架空のメモでの再現手順をお知らせください。メールにも読書記録や認証情報は添えないでください。
+
+**セキュリティ上の問題は公開せず、[専用の報告手順](SECURITY.md) に沿ってメールでお知らせください。**
 
 ## プロジェクト情報
 

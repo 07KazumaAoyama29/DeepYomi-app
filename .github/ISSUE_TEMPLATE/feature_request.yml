@@ -1,0 +1,23 @@
+name: 機能を提案する
+description: 読書中に困ったことや「こんなことができたら」というアイデアをお聞かせください。
+title: "【提案】"
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **この投稿は誰でも読めます。** タイトルや本文に、個人情報、実際の読書メモや対話、保存先のパス、API キーや認可 URL を書かないでください。画面写真やログの添付も不要です。
+
+        セキュリティ上の問題はここに投稿せず、[専用の報告手順](https://github.com/07KazumaAoyama29/DeepYomi-app/blob/main/SECURITY.md)をご覧ください。
+  - type: textarea
+    id: need
+    attributes:
+      label: どんな場面で、何ができるとうれしいですか？
+      placeholder: 例）別の本を読んでいて以前と似た疑問が浮かんだとき、前に書いた考察を探して読み比べたいです。
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 具体的なアイデアがあれば教えてください
+      placeholder: 例）ライブラリから、すべての本の考察をキーワードで検索できると便利です。

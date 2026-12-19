@@ -1,0 +1,18 @@
+name: 読書体験の感想を送る
+description: 使ってみて感じたことをお聞かせください。一言でも歓迎します。
+title: "【感想】"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **この投稿は誰でも読めます。** タイトルや本文に、個人情報、実際の読書メモや対話、保存先のパス、API キーや認可 URL を書かないでください。画面写真やログの添付も不要です。
+
+        非公開で感想を伝えたい方は[メールの窓口](https://github.com/07KazumaAoyama29/DeepYomi-app/blob/main/README.md#問い合わせ)へ。セキュリティ上の問題は[専用の報告手順](https://github.com/07KazumaAoyama29/DeepYomi-app/blob/main/SECURITY.md)をご覧ください。
+  - type: textarea
+    id: experience
+    attributes:
+      label: DeepYomi を使ってみて、どうでしたか？
+      description: 議論を楽しめたか、新しい視点に出会えたか、自分の考えを書きやすかったかなど、印象に残ったことを一つだけでもどうぞ。使いにくかった点や、また使いたいかもぜひお聞かせください。
+      placeholder: 例）二つの問いを行き来しているうちに、最初の考えが少し変わりました。
+    validations:
+      required: true

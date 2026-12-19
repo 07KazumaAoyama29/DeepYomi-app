@@ -1,0 +1,63 @@
+name: 不具合を報告する
+description: 起動できない、保存できないなど、困ったときの状況を教えてください。
+title: "【不具合】"
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **この投稿は誰でも読めます。** タイトルや本文に、個人情報、実際の読書メモや対話、保存先のパス、API キーや認可 URL を書かないでください。画面写真やログの添付も不要です。
+
+        読書データや認証情報の漏えいが疑われる場合は、ここに投稿せず、[セキュリティ報告の手順](https://github.com/07KazumaAoyama29/DeepYomi-app/blob/main/SECURITY.md)に沿ってメールでご連絡ください。
+  - type: textarea
+    id: problem
+    attributes:
+      label: どんな操作をしたときに、何が起きましたか？
+      description: 期待していた動作も分かれば教えてください。
+      placeholder: 例）考察を書いて「保存」を押しましたが、「保存済み」に変わりませんでした。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現する手順
+      description: 分かる範囲で、[お試しメモ](https://github.com/07KazumaAoyama29/DeepYomi-app/blob/main/examples/walk.md)などの架空の資料を使って説明してください。
+      placeholder: |
+        1. 「遠回りの地図」を登録する
+        2. 「＋ 手動追加」で問いを一つ追加する
+        3. 議題を開いて考察を書き、「保存」を押す
+  - type: dropdown
+    id: os
+    attributes:
+      label: お使いの OS
+      options:
+        - Windows
+        - Linux
+        - macOS
+        - その他・不明
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: DeepYomi のバージョン
+      description: 配布フォルダの VERSION に書かれています。分からなければ空欄で構いません。
+      placeholder: 例）0.2.0-preview.2
+  - type: dropdown
+    id: provider
+    attributes:
+      label: 問題が起きたときの AI 接続
+      options:
+        - AI 未接続
+        - ChatGPT
+        - Codex CLI
+        - OpenAI API
+        - Claude API
+        - 不明
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 投稿前の確認
+      options:
+        - label: タイトルと本文に個人情報、読書記録、認証情報が含まれていないことを確認しました。
+          required: true
