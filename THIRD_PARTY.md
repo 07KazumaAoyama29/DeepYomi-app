@@ -6,6 +6,7 @@ DeepYomi 本体のライセンスは同じフォルダの `LICENSE` に記載し
 
 - `licenses/Python.txt` に Python の配布元の表記、`licenses/<パッケージ名>/` にビルド環境から取得したライセンス、著作権表示などを収録します。
 - `licenses/build-packages.txt` はビルド環境の Python とパッケージのバージョン一覧です。ビルド専用のツールも含み、OS 由来の共有ライブラリは列挙していません。
+- Linux 検証版の `licenses/linux/libraries.tsv` は `_internal/` 直下の共有ライブラリ実体の SHA-256 と出典です。Debian 系でシステムのファイルと内容が一致し、提供パッケージを特定できたものは、パッケージ名・版・ソース名・ソース版を記録し、取得できた著作権表示を同じフォルダ以下に収録します。共有のライセンス文書は `common-licenses/` を参照してください。`REVIEW` は確認が必要な項目です。Python パッケージ内部のライブラリや静的リンクされた依存物はこの一覧の対象外です。
 - Windows 先行版には `licenses/CPython-3.12.5.txt` と `licenses/Windows-Rust.txt` も収録します。前者は [Python 3.12.5 の文書](https://github.com/python/cpython/blob/v3.12.5/Doc/license.rst) の第三者ソフトウェアの表記と [Expat の追加表記](https://github.com/python/cpython/blob/v3.12.5/Modules/expat/COPYING) です。後者は cryptography と rpds-py に関連する Rust 依存物や OpenSSL の表記です。ソース版では `notices/` を参照してください。
 - HTTPS の検証に使う certifi の証明書バンドルは [Mozilla Public License 2.0](https://www.mozilla.org/en-US/MPL/2.0/) の対象です。ソースは [certifi のリリース履歴](https://pypi.org/project/certifi/#history) から、上記一覧の certifi と同じバージョンを選び、Download files の Source Distribution で取得できます。
 - [PyInstaller のライセンスと例外規定](https://pyinstaller.org/en/stable/license.html) および `licenses/pyinstaller/COPYING.txt` も参照してください。

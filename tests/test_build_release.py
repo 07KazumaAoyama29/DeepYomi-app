@@ -9,6 +9,33 @@ import build_release
 
 
 class ReleaseNoticesTest(unittest.TestCase):
+    def test_linux_notices_record_provenance_and_unmatched_libraries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            app = base / "DeepYomi"
+            libs = app / "_internal"
+            libs.mkdir(parents=True)
+            (app / "licenses").mkdir()
+            (libs / "libexample.so.1").write_bytes(b"example")
+            (libs / "libother.so").write_bytes(b"unknown")
+            source = base / "example" / "copyright"
+            source.parent.mkdir()
+            source.write_text("See /usr/share/common-licenses/Example")
+            common = base / "common"
+            common.mkdir()
+            (common / "Example").write_text("full text")
+            owner = ("example:amd64\t1.0\texample-src\t1.0", source)
+            with patch("build_release.debian_owner", side_effect=[owner, None]), patch("builtins.print"):
+                build_release.linux_notices(app, common)
+            dest = app / "licenses" / "linux"
+            rows = (dest / "libraries.tsv").read_text().splitlines()
+            self.assertEqual(len(rows), 3)
+            self.assertTrue(rows[1].endswith(owner[0] + "\texample/copyright"))
+            self.assertTrue(rows[2].endswith("\tREVIEW"))
+            self.assertNotIn(tmp, "\n".join(rows))
+            self.assertEqual((dest / "example/copyright").read_bytes(), source.read_bytes())
+            self.assertEqual((dest / "common-licenses/Example").read_text(), "full text")
+
     def test_windows_preview_documents(self):
         with tempfile.TemporaryDirectory() as tmp:
             app = Path(tmp)

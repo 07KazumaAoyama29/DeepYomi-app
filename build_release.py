@@ -7,6 +7,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tarfile
 import tempfile
 
@@ -70,6 +71,62 @@ def package_documents(folder, windows):
             shutil.copyfile(ROOT / "notices" / file, folder / "licenses" / file)
 
 
+def debian_owner(library):
+    """Look up only byte-identical system libraries, including merged /usr."""
+    multiarch = sysconfig.get_config_var("MULTIARCH")
+    if not multiarch or not shutil.which("dpkg-query"):
+        return None
+    for root in (Path("/usr/lib"), Path("/lib")):
+        candidate = root / multiarch / library.name
+        if not candidate.is_file() or candidate.read_bytes() != library.read_bytes():
+            continue
+        for path in (candidate, candidate.resolve()):
+            result = subprocess.run(["dpkg-query", "-S", str(path)], capture_output=True, text=True)
+            if result.returncode:
+                continue
+            owner = result.stdout.split(": ", 1)[0]
+            fields = "${binary:Package}\t${Version}\t${source:Package}\t${source:Version}"
+            info = subprocess.check_output(["dpkg-query", "-W", "-f=" + fields, owner], text=True)
+            return info, Path("/usr/share/doc") / owner.split(":")[0] / "copyright"
+    return None
+
+
+def linux_notices(app, common=Path("/usr/share/common-licenses")):
+    """Inventory top-level shared objects separately from wheel-private libraries."""
+    dest = app / "licenses" / "linux"
+    dest.mkdir()
+    rows = ["library\tsha256\tpackage\tversion\tsource\tsource_version\tnotice"]
+    references = set()
+    for library in sorted((app / "_internal").glob("*.so*")):
+        if library.is_symlink() or not library.is_file():
+            continue
+        digest = hashlib.sha256(library.read_bytes()).hexdigest()
+        owner = debian_owner(library)
+        info, notice = "REVIEW\t-\t-\t-", "REVIEW"
+        if owner:
+            info, copyright_file = owner
+            if copyright_file.is_file():
+                notice = copyright_file.parent.name + "/copyright"
+                (dest / notice).parent.mkdir(exist_ok=True)
+                shutil.copyfile(copyright_file, dest / notice)
+                references.update(copyright_file.read_text(encoding="utf-8", errors="replace").splitlines())
+        elif library.name == sysconfig.get_config_var("INSTSONAME"):
+            python_lib = Path(sysconfig.get_config_var("LIBDIR")) / library.name
+            if python_lib.is_file() and python_lib.read_bytes() == library.read_bytes():
+                info = f"Python\t{platform.python_version()}\t-\t-"
+                notice = "../Python.txt"
+        if notice == "REVIEW":
+            print("Review Linux library:", library.name)
+        rows.append(f"{library.name}\t{digest}\t{info}\t{notice}")
+    if common.is_dir():
+        for license_file in common.iterdir():
+            if license_file.is_file() and any(license_file.name in line for line in references):
+                (dest / "common-licenses").mkdir(exist_ok=True)
+                shutil.copyfile(license_file, dest / "common-licenses" / license_file.name)
+    (dest / "libraries.tsv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    print("Linux library notices:", len(rows) - 1)
+
+
 def write_checksum(archive):
     with archive.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -111,6 +168,8 @@ def main():
             shutil.copyfile(ROOT / launcher.name, launcher)
             launcher.chmod(0o755)
         notices(app)
+        if system == "Linux":
+            linux_notices(app)
         package_documents(app, windows)
         exe = app / ("DeepYomi.exe" if windows else "DeepYomi.command")
         subprocess.run([str(exe), "--self-test"], cwd=base, check=True, timeout=60)

@@ -94,6 +94,13 @@ class LoginTests(unittest.TestCase):
         self.assertFalse(self.errors)
         return self.login.status()
 
+    def test_loopback_bind_does_not_require_dns(self):
+        with patch("socket.getfqdn", side_effect=AssertionError("unexpected DNS lookup")):
+            with auth.LoopbackServer(0, auth._Callback) as server:
+                self.assertEqual(server.server_name, "127.0.0.1")
+                self.assertGreater(server.server_port, 0)
+                self.assertEqual(server.server_address, (server.server_name, server.server_port))
+
     def test_callback_pkce_and_token_rotation(self):
         status = self.run_login()
         self.assertTrue(status["connected"], status)

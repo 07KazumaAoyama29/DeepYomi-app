@@ -14,6 +14,27 @@ from check_release import smoke
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def check_linux_notices(app):
+    folder = app / "licenses/linux"
+    rows = (folder / "libraries.tsv").read_text(encoding="utf-8").splitlines()
+    libraries = {p.name: p for p in (app / "_internal").glob("*.so*")
+                 if p.is_file() and not p.is_symlink()}
+    if not libraries:
+        raise ValueError("Empty Linux library inventory")
+    for row in rows[1:]:
+        name, digest, package, version, source, source_version, notice = row.split("\t")
+        library = libraries.pop(name)
+        if hashlib.sha256(library.read_bytes()).hexdigest() != digest:
+            raise ValueError(f"Linux library changed: {name}")
+        if notice == "REVIEW":
+            raise ValueError(f"Missing Linux library attribution: {name}")
+        path = (folder / notice).resolve(strict=True)
+        if not path.is_relative_to(app / "licenses") or not path.is_file() or not path.stat().st_size:
+            raise ValueError(f"Invalid notice for {name}")
+    if libraries:
+        raise ValueError(f"Unlisted Linux libraries: {sorted(libraries)}")
+
+
 def check(archive):
     system = {"darwin": "macOS", "linux": "Linux"}[sys.platform]
     cpu = platform.machine().lower().replace("aarch64", "arm64")
@@ -25,7 +46,8 @@ def check(archive):
     if checksum.read_text(encoding="ascii").split() != [digest, archive.name]:
         raise ValueError("Checksum mismatch")
     with tempfile.TemporaryDirectory(prefix="読書 アプリ ") as tmp:
-        root = Path(tmp)
+        # macOS may place temporary files under /var, a link to /private/var.
+        root = Path(tmp).resolve(strict=True)
         app = root / "DeepYomi"
         with tarfile.open(archive, "r:gz") as bundle:
             for item in bundle.getmembers():
@@ -63,6 +85,8 @@ def check(archive):
                         if p.is_file() and (".so" in p.name or p.suffix == ".dylib")})
         print("Native libraries for review:", ", ".join(names), flush=True)
         smoke(app)
+        if system == "Linux":
+            check_linux_notices(app)
         print("Verified:", archive.name, digest)
 
 

@@ -5,7 +5,8 @@ The browser sees the authorization request and callback, never the token set.
 """
 import base64
 import hashlib
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
+from loopback import LoopbackServer
 import json
 import os
 from pathlib import Path
@@ -111,7 +112,7 @@ def _authorize(host, client, hint, cancel, consent):
     verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
     nonce = secrets.token_urlsafe()
-    with HTTPServer(("127.0.0.1", 0), _Callback) as listener:
+    with LoopbackServer(0, _Callback) as listener:
         listener.timeout = 0.4
         listener.host = f"127.0.0.1:{listener.server_port}"
         listener.state = secrets.token_urlsafe()

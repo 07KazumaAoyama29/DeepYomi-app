@@ -1,6 +1,7 @@
 """Loopback-only HTTP frontend for a single local user."""
 import argparse
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
+from loopback import ThreadingLoopbackServer
 import json
 import os
 from pathlib import Path
@@ -90,7 +91,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def create_server(lab, port=8766):
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = ThreadingLoopbackServer(port, Handler)
     server.lab = lab
     return server
 
