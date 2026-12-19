@@ -8,6 +8,8 @@ DeepYomi は、本や記事を読んで生まれた問いを AI と掘り下げ�
 
 [画面で見る読書の流れ](docs/tour.md) · [紹介 PDF](docs/DeepYomi.pdf) · [Windows 先行版](https://github.com/07KazumaAoyama29/DeepYomi-app/releases/tag/v0.2.0-preview.2) · [Linux 先行版](https://github.com/07KazumaAoyama29/DeepYomi-app/releases/tag/v0.2.0-preview.3) · [利用ガイド](docs/guide.md)
 
+![DeepYomiの使い方。読書メモを登録し、論点ごとにカードに分け、問いごとにAIと対話しながら、一冊の考察を自分の言葉で書きます。](docs/DeepYomi-overview.jpg)
+
 ## 話が枝分かれしても、最初の問いに戻れる
 
 > 旅先のパン屋の青いひさしは描けるのに、毎朝通る駅前の店が何色か、私は知らない。

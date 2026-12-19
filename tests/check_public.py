@@ -31,6 +31,11 @@ REVIEWED_BUILD_PATHS = {
 EMAIL = re.compile(rb"(?i)(?<![\w.+-])[\w.+-]+@(?!example\.(?:com|org|net)\b)[\w.-]+\.[a-z]{2,}\b")
 # The approved contact is public. Changes to upstream credits trigger review.
 PUBLIC_CONTACT = b"kazuma-a@akamafu.com"
+OWNER_NOREPLY = b"90909550+07KazumaAoyama29@users.noreply.github.com"
+COMMIT_IDENTITIES = {
+    b"DeepYomi <deepyomi@localhost>",
+    b"07KazumaAoyama29 <" + OWNER_NOREPLY + b">",
+}
 CPYTHON_CREDITS = "48431ec2c8d750f3448a078b70493bc479305738076cd5caee390156cc2a4dd6"
 PRIVATE = re.compile(
     r"(?i)(?:^|/)(?:\.git|\.env[^/]*|\.codex|\.venv|\.build-venv|DeepYomiData|ReadingLabData|"
@@ -107,7 +112,7 @@ def check(archives=False, linux_preview=None):
                 hits.add((scope, label, name))
         if scope in {"working", "blob", "commit", "tag"} and b"\0" not in data:
             for match in EMAIL.finditer(data):
-                if match.group() == PUBLIC_CONTACT:
+                if match.group() in (PUBLIC_CONTACT, OWNER_NOREPLY):
                     counts["approved public contact"] += 1
                 elif sha256(data).hexdigest() == CPYTHON_CREDITS:
                     counts["reviewed CPython credits"] += 1
@@ -115,8 +120,11 @@ def check(archives=False, linux_preview=None):
                 else:
                     hits.add((scope, "review email", name))
                     break
-        if scope == "commit" and re.search(rb"(?m)^(?:author|committer) (?!DeepYomi <deepyomi@localhost>)", data):
-            hits.add((scope, "review identity", name))
+        if scope == "commit":
+            for identity in re.findall(rb"(?m)^(?:author|committer) (.*)$", data):
+                if identity.rsplit(b" ", 2)[0] not in COMMIT_IDENTITIES:
+                    hits.add((scope, "review identity", name))
+                    break
 
     for name in git("ls-files", "-z").decode().split("\0")[:-1]:
         path = ROOT / name
