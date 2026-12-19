@@ -29,7 +29,7 @@ def request(port, action, **data):
         c.close()
 
 
-def smoke(folder):
+def smoke(folder, browser_check=None):
     launcher = {"win32": "DeepYomi.exe", "darwin": "DeepYomi.command"}.get(sys.platform, "DeepYomi")
     executable = folder.resolve() / launcher
     with tempfile.TemporaryDirectory(prefix="読書テスト ") as tmp:
@@ -93,6 +93,8 @@ def smoke(folder):
                     assert restored["reflection"]["experienceRating"] == 5
                     assert call("chatInstructions")["text"] == "原文を区別"
                     assert call("preview",id=book["id"],backup=saved["revision"])["output"] == "初稿"
+                    if browser_check:
+                        browser_check(port, home, data, book["id"])
             finally:
                 if p.poll() is None:
                     p.send_signal(signal.SIGTERM if os.name=="nt" else signal.SIGINT)

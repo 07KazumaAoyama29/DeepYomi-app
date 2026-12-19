@@ -1,17 +1,48 @@
 """Test a locally built tarball on its target OS. Do not run untrusted archives."""
+import argparse
+import base64
 import hashlib
 import os
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 import tarfile
 import tempfile
 
-from check_release import smoke
+from check_release import request, smoke
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def inspect_native_files(app, system):
+    """Report version requirements and embedded crate names without build paths."""
+    versions, crates = set(), set()
+    for path in app.rglob("*"):
+        if path.is_symlink() or not path.is_file():
+            continue
+        if path.name.startswith(("_rust.", "rpds.")) and path.suffix == ".so":
+            crates.update(re.findall(rb"/([a-zA-Z0-9_-]+-\d+\.\d+\.\d+)/src/", path.read_bytes()))
+        if system == "Linux":
+            with path.open("rb") as stream:
+                if stream.read(4) != b"\x7fELF":
+                    continue
+            info = subprocess.check_output(["readelf", "--version-info", path], env=dict(os.environ, LC_ALL="C"))
+            needs = info.partition(b"Version needs section")[2]
+            versions.update(tuple(map(int, v.split(b"."))) for v in re.findall(rb"Name: GLIBC_([0-9.]+)", needs))
+    print("Embedded Rust versions for review:", ", ".join(c.decode() for c in sorted(crates)))
+    if system == "Linux":
+        print("Highest GLIBC version in ELF requirements:", ".".join(map(str, max(versions))))
+    else:
+        status = subprocess.run(["codesign", "-dv", "--verbose=4", app / "DeepYomi"],
+                                capture_output=True, text=True)
+        if status.returncode:
+            print("No readable signature on macOS launcher")
+        for line in status.stderr.splitlines():
+            if line.startswith(("Signature=", "CodeDirectory ", "Timestamp=")):
+                print("macOS launcher:", line)
 
 
 def check_linux_notices(app):
@@ -35,7 +66,28 @@ def check_linux_notices(app):
         raise ValueError(f"Unlisted Linux libraries: {sorted(libraries)}")
 
 
-def check(archive):
+def browser_check(port, home, data, book_id):
+    # All fixtures and the server profile belong to this smoke test.
+    sys.path.insert(0, str(ROOT))
+    from test_storage import pdf, picture
+    fixtures = []
+    for item in (pdf(), picture("PNG")):
+        path = home / item["name"]
+        path.write_bytes(base64.b64decode(item["data"]))
+        fixtures.append(path)
+    subprocess.run(["node", ROOT / "tests/browser_release.cjs", str(port), *fixtures],
+                   check=True, timeout=100)
+    result = request(port, "book", id=book_id)
+    assert result["title"] == "銀河の図書館 改訂版"
+    assert result["output"] == "銀河の読書会で、銀河の図を読む。"
+    assert len(result["attachments"]) == 2
+    assert any(t["title"] == "銀河の色は？" for t in result["topics"])
+    extracted, = (data / "DeepYomiData").rglob("*.pdf.txt")
+    assert "Cloud-72" in extracted.read_text(encoding="utf-8")
+    print("Browser, Japanese title rename, PDF extraction, PNG, search and save OK")
+
+
+def check(archive, browser=False):
     system = {"darwin": "macOS", "linux": "Linux"}[sys.platform]
     cpu = platform.machine().lower().replace("aarch64", "arm64")
     if archive.name != f"DeepYomi-{system}-{cpu}.tar.gz":
@@ -84,11 +136,16 @@ def check(archive):
         names = sorted({p.name for p in (app / "_internal").rglob("lib*")
                         if p.is_file() and (".so" in p.name or p.suffix == ".dylib")})
         print("Native libraries for review:", ", ".join(names), flush=True)
-        smoke(app)
+        inspect_native_files(app, system)
+        smoke(app, browser_check if browser else None)
         if system == "Linux":
             check_linux_notices(app)
         print("Verified:", archive.name, digest)
 
 
 if __name__ == "__main__":
-    check(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--browser", action="store_true")
+    args = parser.parse_args()
+    check(args.archive, args.browser)

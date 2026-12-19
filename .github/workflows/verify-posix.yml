@@ -41,9 +41,16 @@ jobs:
           python3 -V
           sh ./Build.command
           .build-venv/bin/python -m pip check
-      - name: Verify checksum, extract, launch, save and restart
+      - name: Prepare browser test outside the build environment
         run: |
-          python3 tests/check_posix_release.py "dist/DeepYomi-${{ matrix.os }}-${{ matrix.cpu }}.tar.gz"
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
+          if [ "$RUNNER_OS/$RUNNER_ARCH" = "Linux/ARM64" ]; then
+            node "$RUNNER_TEMP/browser/node_modules/playwright-core/cli.js" install --only-shell chromium
+          fi
+      - name: Verify checksum, extract, launch, restart and edit in a browser
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          .venv/bin/python tests/check_posix_release.py --browser "dist/DeepYomi-${{ matrix.os }}-${{ matrix.cpu }}.tar.gz"
       - name: Run tests with temporary data and simulated providers
         if: success() || failure()
         run: sh ./DeepYomi.command test

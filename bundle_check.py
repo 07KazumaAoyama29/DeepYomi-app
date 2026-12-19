@@ -1,6 +1,7 @@
 """Small offline smoke check for both source and packaged launches."""
 import json
 from pathlib import Path
+import sys
 import tempfile
 
 
@@ -15,6 +16,15 @@ def check():
     from vendor_http import structured
     from reading import schema, TEXT
     from codex_bridge import POLICY
+
+    # These backends can silently ignore import failures. Check the native
+    # bindings explicitly without reading or writing a credential.
+    if sys.platform == "darwin":
+        from keyring.backends.macOS import api
+        print("macOS Keychain bindings loaded")
+    elif sys.platform == "linux":
+        from keyring.backends.SecretService import secretstorage
+        print("Linux Secret Service bindings loaded")
 
     root = Path(__file__).resolve().parent
     for file in (POLICY, root / "skills/別の視点/SKILL.md",
