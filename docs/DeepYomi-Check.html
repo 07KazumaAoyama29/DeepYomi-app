@@ -42,7 +42,7 @@
     <strong>DeepYomi</strong><span>Windows x64</span>
   </header>
   <h1>展開する前に、ZIP を確認</h1>
-  <p>選んだファイルが v0.2.0-preview.2 の配布用 ZIP と一致するか、この端末だけで確認します。ファイルは外部に送信しません。</p>
+  <p>選んだファイルが v0.2.0-preview.4 の配布用 ZIP と一致するか、この端末だけで確認します。ファイルは外部に送信しません。</p>
   <code>DeepYomi-Windows-x86_64.zip</code>
   <div id="drop" hidden>
     <input type="file" id="file" accept=".zip" hidden>
@@ -53,14 +53,14 @@
   <div id="result" role="status" aria-live="polite" aria-atomic="true"></div>
   <details>
     <summary>照合する SHA-256 を表示</summary>
-    <code id="expected">cbc8a2a5409edf6094377e77e1ec0bade49cc1e2157cb103db63d15270a68e5d</code>
+    <code id="expected">5a2e94f92bf84f3cc23f93c2d8ff92881d95a13c22e86739fe6a0962d6901845</code>
   </details>
   <footer>照合でわかるのはファイルの一致です。発行元や安全性は保証されません。信頼できる配布元から取得した ZIP と確認用 HTML を使ってください。</footer>
 </main>
 <script>
   'use strict'
   const expected = document.getElementById('expected').textContent.trim()
-  const expectedSize = 22825127
+  const expectedSize = 22875339
   const drop = document.getElementById('drop')
   const input = document.getElementById('file')
   const result = document.getElementById('result')
@@ -95,7 +95,7 @@
       if (current !== selection) return
       const actual = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('')
       if (actual !== expected) return mismatch()
-      show('ok', '一致しました', 'ZIP を右クリックして「すべて展開」を選び、展開先の DeepYomi フォルダで DeepYomi.exe を開きます。', file.name)
+      show('ok', '一致しました', '更新する方は、旧版を終了し、読書記録の控えを作ってください。ZIP を右クリックして「すべて展開」を選び、新しいフォルダに展開して DeepYomi フォルダ内の DeepYomi.exe を開きます。', file.name)
     } catch {
       if (current === selection) show('error', '確認できませんでした', 'ZIP を選び直すか、リリースノートの手動確認の手順を使ってください。', file.name)
     }

@@ -4,7 +4,7 @@
 
 ## Windows
 
-公開済みの Windows 先行版の検査を再現するときは、対応する [v0.2.0-preview.2 のソース](https://github.com/07KazumaAoyama29/DeepYomi-app/tree/v0.2.0-preview.2) を使います。その版の手順は同じタグの [ビルドガイド](https://github.com/07KazumaAoyama29/DeepYomi-app/blob/v0.2.0-preview.2/docs/build.md) を参照してください。
+旧 Windows 先行版（preview.2）の検査を再現するときは、対応する [v0.2.0-preview.2 のソース](https://github.com/07KazumaAoyama29/DeepYomi-app/tree/v0.2.0-preview.2) を使います。その版の手順は同じタグの [ビルドガイド](https://github.com/07KazumaAoyama29/DeepYomi-app/blob/v0.2.0-preview.2/docs/build.md) を参照してください。
 
 現在のソースでは版番号を `app/VERSION` で確認し、PowerShell でリポジトリのルートから実行します。
 
@@ -19,7 +19,7 @@ ZIP と同じ場所に `.zip.sha256` が生成されます。公開するバイ�
 先行版の ZIP を作り直した場合は、最終版を検証した後で `docs/DeepYomi-Check.html` の版番号、バイト数（`expectedSize`）、SHA-256（`id="expected"`）と [リリースノート](windows-preview.md) を更新します。HTML は ZIP の外に置きます。新しいフォルダに ZIP、同名の `.zip.sha256`、確認用 HTML の3点だけをコピーし、次のように照合します。フォルダ名は対象の版に合わせます。
 
 ```powershell
-.\.build-venv\Scripts\python.exe -B tests/check_windows_preview.py dist/v0.2.0-preview.2
+.\.build-venv\Scripts\python.exe -B tests/check_windows_preview.py dist/v0.2.0-preview.4/windows
 ```
 
 確認用 HTML もブラウザで開いて ZIP を選び、正しいファイルだけが「一致しました」と表示されることを確認します。

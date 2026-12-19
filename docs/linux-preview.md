@@ -1,6 +1,12 @@
-# DeepYomi v0.2.0-preview.3｜Linux 先行版の使い方
+# DeepYomi v0.2.0-preview.4｜Linux 先行版の使い方
 
 対象は Ubuntu 22.04 のデスクトップ環境です。Python、Node.js、AI アカウントの準備は不要です。まずは手元でメモを開き、気になったことを議題にしてみてください。
+
+## 以前の版をお使いの方へ
+
+preview.3 からの更新時は、DeepYomi のタブをすべて閉じて端末でアプリを終了し、`DeepYomiData` 全体を別の場所にコピーしてください。新版は別のフォルダに展開し、今までの保存先で以前の記録が開くことを確認します。[更新・移行・復旧ガイド](update.md)
+
+preview.4 では「保存先・AI設定」から、読書記録の点検、バックアップ ZIP の作成・照合、新しいフォルダへの復元ができます。
 
 ## ダウンロードの前に
 
@@ -11,7 +17,7 @@
 
 ### 1. CPU を確認してファイルをダウンロードする
 
-端末で `uname -m` を実行し、[配布ページ（v0.2.0-preview.3）](https://github.com/07KazumaAoyama29/DeepYomi-app/releases/tag/v0.2.0-preview.3) の **Assets** から、結果に合うアーカイブと末尾に `.sha256` が付いたファイルの **2 つ** を同じ場所に保存します（GitHub が自動生成する Source code は開発用です）。
+端末で `uname -m` を実行し、[配布ページ（v0.2.0-preview.4）](https://github.com/07KazumaAoyama29/DeepYomi-app/releases/tag/v0.2.0-preview.4) の **Assets** から、結果に合うアーカイブと末尾に `.sha256` が付いたファイルの **2 つ** を同じ場所に保存します（GitHub が自動生成する Source code は開発用です）。
 
 | `uname -m` の表示 | アーカイブ |
 | --- | --- |
@@ -38,9 +44,9 @@ sha256sum -c DeepYomi-Linux-arm64.tar.gz.sha256
 照合できたら、次の手順で新しいフォルダに展開して起動します。ARM64 はファイル名の `x86_64` を `arm64` に置き換えます。以前の版がある場合は別の空のフォルダ名を使ってください。
 
 ```sh
-mkdir DeepYomi-preview-3 &&
-tar -xzf DeepYomi-Linux-x86_64.tar.gz -C DeepYomi-preview-3 &&
-cd DeepYomi-preview-3/DeepYomi &&
+mkdir DeepYomi-preview-4 &&
+tar -xzf DeepYomi-Linux-x86_64.tar.gz -C DeepYomi-preview-4 &&
+cd DeepYomi-preview-4/DeepYomi &&
 ./DeepYomi
 ```
 
@@ -48,9 +54,11 @@ cd DeepYomi-preview-3/DeepYomi &&
 
 ### 4. 保存先フォルダを設定する
 
+初めて使う方の手順です。以前の記録が開いていれば新しい保存先の指定は不要です。
+
 1. Ubuntu の「ファイル」で、展開した `DeepYomi` フォルダの外に、読書用の空のフォルダを作ります。たとえばホームフォルダの中に「読書記録」を作ります。
-2. 作ったフォルダを開き、`Ctrl+L` で場所の入力欄を表示して、`Ctrl+C` でフォルダの絶対パスをコピーします。
-3. DeepYomi の設定画面で **「既存フォルダの絶対パス」** に貼り付け、**「このフォルダを使う」** を押します。設定画面が開いていない場合は、右上の「保存先・AI設定」から開けます。
+2. 「保存先・AI設定」で「フォルダを選択」を押し、作ったフォルダを指定します。選択画面には Zenity または KDialog が必要です。利用できない場合は「ファイル」でフォルダを開き、`Ctrl+L`、`Ctrl+C` で絶対パスをコピーして設定画面に貼り付けます。
+3. **「このフォルダを使う」** を押します。
 
 指定したフォルダの中に `DeepYomiData` が自動で作られ、読書記録が保存されます。
 
@@ -72,7 +80,7 @@ AI を使う場合は送信内容と利用枠を [利用ガイド](guide.md) で
 ## 動作環境と制限
 
 - Ubuntu のシステムライブラリを利用します。不足している場合は `licenses/linux/system.tsv` と起動時のエラーを確認してください。ダウンロードした個別の共有ライブラリをアプリに追加しないでください。
-- Ubuntu 22.04 の両 CPU で、起動・保存・再起動、画面を表示しないブラウザでの資料名変更・PDF と画像の添付・考察の検索と保存を自動検証しました。
+- Ubuntu 22.04 の両 CPU で、起動・保存・再起動、画面を表示しないブラウザでの資料名変更・PDF と画像の添付・考察の検索と保存、ZIP の作成・照合・復元を自動検証しました。
 - 実機でのデスクトップ操作、ほかのディストリビューションでの互換性、既定ブラウザの自動起動、日本語 IME、実際の ChatGPT 認可と保管庫への保存、Codex CLI・OpenAI API・Claude API の実接続は未確認です。
 - 本体は MIT ライセンスです。同梱物の利用条件は `THIRD_PARTY.md` と `licenses/` を参照してください。
 

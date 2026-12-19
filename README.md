@@ -34,6 +34,8 @@ DeepYomi は、そうした問いをめぐって AI と議論を深め、思考�
 
 ## 始め方
 
+[Windows・Linux 先行版 v0.2.0-preview.4](CHANGELOG.md) では、読書記録を点検し、バックアップ ZIP を作成して別のフォルダに復元できます。すでにお使いの方は [更新・移行・復旧の手順](docs/update.md) をご覧ください。
+
 ### Windows
 
 - **Python 環境がない方・手軽に試したい方**<br>
