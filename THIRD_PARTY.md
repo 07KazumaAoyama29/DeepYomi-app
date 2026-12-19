@@ -4,6 +4,7 @@ DeepYomi 本体のライセンスは同じフォルダの `LICENSE` に記載し
 
 ## Python 同梱版
 
+- Mac・Linux の検証版には `licenses/POSIX-Rust.txt` を収録します。cryptography 51.0.1・rpds-py 2026.9.1 の Rust 依存物、cryptography に含まれる OpenSSL 4.1.1 の表記です。OS や Python 由来の動的ライブラリは別に確認してください。共通の表記は `notices/Windows-Rust.txt` の見出しを除いた部分、補足は `notices/POSIX-Rust.txt` にあります。複数環境の依存物とビルド用の部品も含みます。
 - `licenses/Python.txt` に Python の配布元の表記、`licenses/<パッケージ名>/` にビルド環境から取得したライセンス、著作権表示などを収録します。
 - `licenses/build-packages.txt` はビルド環境の Python とパッケージのバージョン一覧です。ビルド専用のツールも含み、OS 由来の共有ライブラリは列挙していません。
 - Linux 検証版の `licenses/linux/libraries.tsv` は `_internal/` 直下の共有ライブラリ実体の SHA-256 と出典です。Debian 系でシステムのファイルと内容が一致し、提供パッケージを特定できたものは、パッケージ名・版・ソース名・ソース版を記録し、取得できた著作権表示を同じフォルダ以下に収録します。共有のライセンス文書は `common-licenses/` を参照してください。`REVIEW` は確認が必要な項目です。Python パッケージ内部のライブラリや静的リンクされた依存物はこの一覧の対象外です。

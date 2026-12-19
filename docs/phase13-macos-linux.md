@@ -2,6 +2,8 @@
 
 現在は検証用です。公開済みの Windows 先行版と版番号を共有します。GitHub Actions で作成したファイルは配布しません。
 
+追加のブラウザ操作と同梱物の照合は [Phase 14 の検証記録](phase14-macos-linux.md) を参照してください。
+
 ## ビルドと自動テスト
 
 [検証ワークフロー](../.github/workflows/verify-posix.yml) は `ci/phase13-macos-linux` への push で実行します。対象ごとに空の作業フォルダを用意し、異なる CPU 用の仮想環境を使い回さないでください。

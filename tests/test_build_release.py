@@ -9,6 +9,17 @@ import build_release
 
 
 class ReleaseNoticesTest(unittest.TestCase):
+    def test_posix_notices_include_shared_and_platform_specific_credits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp)
+            (app / "licenses").mkdir()
+            build_release.package_documents(app, False)
+            text = (app / "licenses/POSIX-Rust.txt").read_text(encoding="utf-8")
+            self.assertNotIn("DeepYomi Windows x86_64", text)
+            for name in ("rpds-1.2.1/", "OpenSSL 4.1.1 -", "object-0.37.3/",
+                         "miniz_oxide-0.9.1/", "gimli-0.34.0/", "gimli-0.32.3/"):
+                self.assertIn("\n" + name, text)
+
     def test_linux_cffi_requires_identical_extension_and_notice(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

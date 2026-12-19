@@ -2,6 +2,7 @@
 import argparse
 import base64
 import hashlib
+import json
 import os
 from pathlib import Path
 import platform
@@ -19,12 +20,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def inspect_native_files(app, system):
     """Report version requirements and embedded crate names without build paths."""
-    versions, crates = set(), set()
+    versions, crates, revisions = set(), set(), set()
     for path in app.rglob("*"):
         if path.is_symlink() or not path.is_file():
             continue
         if path.name.startswith(("_rust.", "rpds.")) and path.suffix == ".so":
-            crates.update(re.findall(rb"/([a-zA-Z0-9_-]+-\d+\.\d+\.\d+)/src/", path.read_bytes()))
+            binary = path.read_bytes()
+            crates.update(re.findall(rb"/([a-zA-Z0-9_-]+-\d+\.\d+\.\d+)/src/", binary))
+            revisions.update(re.findall(rb"/rustc/([0-9a-f]{40})/", binary))
         if system == "Linux":
             with path.open("rb") as stream:
                 if stream.read(4) != b"\x7fELF":
@@ -33,6 +36,7 @@ def inspect_native_files(app, system):
             needs = info.partition(b"Version needs section")[2]
             versions.update(tuple(map(int, v.split(b"."))) for v in re.findall(rb"Name: GLIBC_([0-9.]+)", needs))
     print("Embedded Rust versions for review:", ", ".join(c.decode() for c in sorted(crates)))
+    check_rust_notices(app, crates, revisions)
     if system == "Linux":
         print("Highest GLIBC version in ELF requirements:", ".".join(map(str, max(versions))))
     else:
@@ -43,6 +47,28 @@ def inspect_native_files(app, system):
         for line in status.stderr.splitlines():
             if line.startswith(("Signature=", "CodeDirectory ", "Timestamp=")):
                 print("macOS launcher:", line)
+
+
+def check_rust_notices(app, crates, revisions):
+    packages = (app / "licenses/build-packages.txt").read_text(encoding="utf-8").lower()
+    if not {"cryptography 51.0.1", "rpds-py 2026.9.1"}.issubset(packages.splitlines()):
+        raise ValueError("Review Rust notices against changed Python wheels")
+    notices = (app / "licenses/POSIX-Rust.txt").read_text(encoding="utf-8")
+    expected = {name.decode() + "/" for name in crates}
+    expected.update("rust-lang/rust @ " + rev.decode() + "-COPYRIGHT" for rev in revisions)
+    # The wheel ships separate manifests for its Rust crates and bundled OpenSSL.
+    sboms, = (app / "_internal").glob("cryptography-*.dist-info/sboms")
+    for file in ("cryptography-rust.cyclonedx.json", "sbom.json"):
+        for item in json.loads((sboms / file).read_text(encoding="utf-8"))["components"]:
+            name, version = item["name"], item["version"]
+            if name == "openssl" and file == "sbom.json":
+                expected.add(f"OpenSSL {version} -")
+            elif not name.startswith("cryptography-"):
+                expected.add(f"{name}-{version}/")
+    missing = [key for key in sorted(expected) if "\n" + key not in notices]
+    if missing:
+        raise ValueError(f"Missing Rust or OpenSSL notices: {missing}")
+    print("Rust and OpenSSL notice references checked:", len(expected))
 
 
 def check_linux_notices(app):

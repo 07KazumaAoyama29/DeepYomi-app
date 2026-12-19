@@ -69,6 +69,14 @@ def package_documents(folder, windows):
                   file=sys.stderr)
         for file in ("CPython-3.12.5.txt", "Windows-Rust.txt"):
             shutil.copyfile(ROOT / "notices" / file, folder / "licenses" / file)
+    else:
+        # Keep the existing Windows release file intact. Its shared notices
+        # also cover rpds, cryptography and the OpenSSL embedded in the wheel.
+        shared = (ROOT / "notices/Windows-Rust.txt").read_text(encoding="utf-8").split("\n", 1)[1]
+        extra = (ROOT / "notices/POSIX-Rust.txt").read_text(encoding="utf-8")
+        (folder / "licenses/POSIX-Rust.txt").write_text(
+            "DeepYomi macOS and Linux - additional dependency notices\n" +
+            shared + "\n" + extra, encoding="utf-8", newline="\n")
 
 
 def debian_owner(library):
