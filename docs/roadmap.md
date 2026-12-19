@@ -18,7 +18,9 @@ preview.5 では、認証切れや通信断の後に、元の質問から手動�
 
 ## 更新と復旧の検証状況
 
-preview.4 では、Windows の preview.2で作った資料を引き継ぎ、考察の追記、再起動、ZIP からの復元、更新前の控えを使った旧版への切り戻しを確認しました。架空の資料を使い、Windows と WSL の Ubuntu の間でもバックアップを往復させました。[検証手順と未確認事項](phase18-upgrade.md)
+Windows では preview.4 と preview.2 のそれぞれから preview.5 に更新し、考察の追記、再起動、ZIP からの復元、更新前の控えを使った旧版への切り戻しを確認しました。[今回の検証記録](phase19-ai.md)
+
+Windows と WSL の Ubuntu の間でバックアップを往復させた試験は [preview.4 の検証記録](phase18-upgrade.md)にまとめています。
 
 ## 次に取り組みたいこと
 
