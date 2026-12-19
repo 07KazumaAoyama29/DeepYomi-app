@@ -79,7 +79,7 @@ GitHub アカウントがない方や非公開で相談したい方は、<kazuma
 
 ## プロジェクト情報
 
-- **ドキュメント**: [変更履歴](CHANGELOG.md) · [設計メモ](docs/product-notes.md) · [仕様](docs/REQUIREMENTS.md) · [既知の問題と改善候補](docs/roadmap.md) · [テスト](docs/guide.md#開発と検証) · [ビルド](docs/build.md)
+- **ドキュメント**: [ロードマップと既知の問題](docs/roadmap.md) · [変更履歴](CHANGELOG.md) · [設計メモ](docs/product-notes.md) · [仕様](docs/REQUIREMENTS.md) · [テスト](docs/guide.md#開発と検証) · [ビルド](docs/build.md)
 - **ライセンス**: DeepYomi 本体および同梱のイラスト（[キャラクター](docs/DeepYomi-mascot.png)・[概要図](docs/DeepYomi-overview.jpg)・[紹介イラスト](docs/DeepYomi-intro.png)・[読書の流れ](docs/DeepYomi-flow.png)）は [MIT ライセンス](LICENSE) です。[同梱ライブラリ](notices/THIRD_PARTY.md) と各 AI サービスにはそれぞれの利用条件があります。
 
 **Acknowledgement**\

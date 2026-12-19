@@ -4,7 +4,7 @@
 
 ![読書メモから議題を選び、対話しながら自分で考察を書く流れ](DeepYomi-flow.png)
 
-[要件定義書](REQUIREMENTS.md) · [変更履歴](../CHANGELOG.md) · [既知の問題と改善候補](roadmap.md) · [設計メモ](product-notes.md) · [紹介画像](DeepYomi-intro.png)
+[要件定義書](REQUIREMENTS.md) · [変更履歴](../CHANGELOG.md) · [ロードマップと既知の問題](roadmap.md) · [設計メモ](product-notes.md) · [紹介画像](DeepYomi-intro.png)
 
 ## 読書の流れ
 
@@ -20,7 +20,7 @@
 
 先行配布の対象は Windows x86_64 と Ubuntu 22.04（x86_64・ARM64）です。[Linux 先行版](linux-preview.md) は自動検証を行いました。実機のデスクトップ操作・日本語 IME・既定ブラウザの自動起動・外部 AI への実接続・認証情報の保存は未確認です。Mac は検証中です。
 
-Windows では先行公開前に [ChatGPT 公式 OAuth で読書から振り返りまで](phase6-windows.md)、[長文・PDF・画像・検索](phase8-windows.md)、[別の PC での初回起動と Codex CLI の対話](phase11-windows.md) を確認しました。API キーでの実通信は未確認です。[現在の Windows 先行版](https://github.com/07KazumaAoyama29/DeepYomi-app/releases/tag/v0.2.0-preview.2) は未署名です。
+Windows の開発中に [ChatGPT 公式 OAuth で読書から振り返りまで](phase6-windows.md)、[長文・PDF・画像・検索](phase8-windows.md)、[別の PC での初回起動と Codex CLI の対話](phase11-windows.md) を確認しました。[現在の Windows 先行版](windows-preview.md#動作確認の範囲) は未署名です。再ビルド後の別 PC での動作と外部 AI への実接続は未確認です。
 
 Windows 同梱版を使う前に [Windows 版の追加条件と起動手順](START.md) を確認してください。追加条件の対象は Python に含まれる Microsoft のコードです。初回起動時は同意する場合に「はい」を選びます。「いいえ」を選ぶと終了します。
 
@@ -31,12 +31,18 @@ Windows 先行版は、まず [ZIP ファイルの照合](windows-preview.md#2-z
 | OS | 起動方法 |
 |---|---|
 | Windows | `DeepYomi.exe` をダブルクリック |
-| macOS | Mac の検証用アーカイブを展開して `DeepYomi.app` を開く。読書画面の再表示は Dock のアイコンまたはアプリを選択して ⌘O |
 | Linux | [先行版の準備と起動方法](linux-preview.md)を参照。シンボリックリンクと実行権限を保持できる場所に展開し、端末で `./DeepYomi` を実行 |
 
 ### ソース版を使う場合
 
-Python 3.12 以上（推奨 3.12）、venv、pip、初回のネット接続が必要です。初回の起動で依存パッケージを確認し、必要な場合はローカルの `.venv` にインストールします。仮想環境を OS 間でコピーしないでください。以下のソース版のコマンドはリポジトリのルートから実行します。
+macOS ではこちらの手順を使います。Windows と Linux でも利用できます。
+
+1. [GitHub のリポジトリ](https://github.com/07KazumaAoyama29/DeepYomi-app/tree/main) で **main** を選び、**Code → Download ZIP** からダウンロードします。
+2. ZIP を展開し、`scripts` と `app` が並んでいるフォルダを開きます。端末を使う場合も、このフォルダで下表のコマンドを実行します。
+
+Releases の **Source code** から取得した場合は、展開した版の `docs/guide.md` を参照してください。先行版のタグでは起動ファイルの場所が異なります。
+
+Python 3.12 以上（推奨 3.12）、venv、pip、初回のネット接続が必要です。初回の起動で依存パッケージを確認し、必要な場合はローカルの `.venv` にインストールします。仮想環境を OS 間でコピーしないでください。
 
 | OS | 起動 | 依存パッケージを更新するとき |
 |---|---|---|
@@ -95,7 +101,7 @@ Python 3.12 以上（推奨 3.12）、venv、pip、初回のネット接続が�
 
 ### Codex CLI の初回確認
 
-以下は Windows ソース版の例です。起動コマンド部分は Windows 同梱版なら `.\DeepYomi.exe`、Mac・Linux ソース版なら `sh ./scripts/DeepYomi.command`、Mac・Linux 同梱版なら `./DeepYomi` に読み替えてください。
+以下は Windows ソース版の例です。起動コマンド部分は Windows 同梱版なら `.\DeepYomi.exe`、Mac・Linux ソース版なら `sh ./scripts/DeepYomi.command`、Linux 同梱版なら `./DeepYomi` に読み替えてください。[Mac の検証用アプリ](phase15.md#mac-の検証用アプリ) を自分でビルドした場合は、アプリのあるフォルダで `./DeepYomi.app/Contents/MacOS/DeepYomi` を使います。
 
 基本チャットを使うには右上の「保存先・AI設定」から「AIチャットの接続を確認」を押します。ダミーでの隔離確認とセッション作成・再開に成功したら「ライブラリ」を開き、既存議題のモデルと Thinking を選びます。保存先の再指定は不要です。同じ基本確認を PowerShell で行う場合は `.\scripts\DeepYomi.cmd chat` を実行後に再起動します。画像や検索まで含む全体の検証は以下の手順です。
 
@@ -188,7 +194,7 @@ Python 3.12 以上（推奨 3.12）、venv、pip、初回のネット接続が�
 
 ## 開発と検証
 
-DeepYomi 本体には [MIT ライセンス](../LICENSE) を適用します。第三者のソフトウェア、各 AI サービスの利用条件は個別に確認してください。[公開前の確認記録](phase7-review.md) に残作業と再点検の手順をまとめています。
+DeepYomi 本体には [MIT ライセンス](../LICENSE) を適用します。第三者のソフトウェア、各 AI サービスの利用条件は個別に確認してください。初回公開に向けた点検は [Phase 7 の記録](phase7-review.md)、現在の検証範囲は [ロードマップ](roadmap.md) にまとめています。
 
 Python 標準 HTTP サーバーとブラウザの ES モジュールを使用しています。回答表示は Marked と KaTeX。ブラウザ側はビルド不要です。[同梱ライブラリ](../notices/THIRD_PARTY.md) と [依存パッケージ](../app/requirements.txt) を参照してください。
 
