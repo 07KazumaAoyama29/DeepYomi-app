@@ -12,7 +12,7 @@ import tempfile
 import time
 
 
-def request(port, action, **data):
+def request(port, action, /, **data):
     c = HTTPConnection("127.0.0.1", port, timeout=5)
     try:
         if action.startswith("/"):

@@ -14,3 +14,15 @@ def config_dir(platform, home, env):
 
 
 CONFIG_DIR = config_dir(sys.platform, Path.home(), os.environ)
+
+
+def app_version():
+    """Use the same bundled VERSION for the settings screen and backup manifest."""
+    file = Path(__file__).with_name("VERSION")
+    if not file.exists() and getattr(sys, "frozen", False):
+        file = Path(sys.executable).with_name("VERSION")
+    try:
+        return file.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeError):
+        # Keep the library and recovery tools accessible in an incomplete install.
+        return ""

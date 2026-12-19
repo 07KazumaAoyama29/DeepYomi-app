@@ -40,7 +40,8 @@ CPYTHON_CREDITS = "48431ec2c8d750f3448a078b70493bc479305738076cd5caee390156cc2a4
 PRIVATE = re.compile(
     r"(?i)(?:^|/)(?:\.git|\.env[^/]*|\.codex|\.venv|\.build-venv|DeepYomiData|ReadingLabData|"
     r"library|windows-terms\.txt|(?:chat-instructions|auth|tokens?|credentials|provider|cli-check|generation(?:-\w+)?|"
-    r"location|reflection|topics|metadata)\.json|[^/]+\.(?:log|key|pfx|p12|sqlite\w*))($|/)"
+    r"location|last-backup|reflection|topics|metadata)\.json|DeepYomi-\d{8}-\d{6}(?:-\d+)?\.zip|"
+    r"\.DeepYomi-[^/]+\.partial|[^/]+\.(?:log|key|pfx|p12|sqlite\w*))($|/)"
 )
 RULES = {
     "credential": re.compile(

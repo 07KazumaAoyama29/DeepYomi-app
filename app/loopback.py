@@ -1,5 +1,6 @@
 """Local HTTP listeners for the reader and its OAuth callback."""
 from http.server import HTTPServer
+import socket
 from socketserver import TCPServer, ThreadingMixIn
 
 
@@ -16,3 +17,12 @@ class LoopbackServer(HTTPServer):
 
 class ThreadingLoopbackServer(ThreadingMixIn, LoopbackServer):
     daemon_threads = True
+
+    # A Windows HTTPServer with SO_REUSEADDR can share an active reader's port.
+    # Restrict this to the reader, keeping the OAuth callback independent.
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        allow_reuse_address = False
+
+        def server_bind(self):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            super().server_bind()

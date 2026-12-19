@@ -18,6 +18,9 @@ auth.json
 DeepYomiData/
 library/
 location.json
+last-backup.json
+DeepYomi-????????-??????*.zip
+.DeepYomi-*.partial
 generation.json
 generation-*.json
 provider.json

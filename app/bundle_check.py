@@ -13,6 +13,7 @@ def check():
     from responses_ai import ResponsesAI
     from oauth_login import OAuthLogin
     from storage import Store
+    from library_check import inspect_library
     from vendor_http import structured
     from reading import schema, TEXT
     from codex_bridge import POLICY
@@ -35,7 +36,7 @@ def check():
     root = Path(__file__).resolve().parent
     for file in (POLICY, root / "skills/別の視点/SKILL.md",
                  *(root / "static" / name for name in (
-                     "index.html", "style.css", "app.js", "providers.js", "katex.js", "marked.js",
+                     "index.html", "style.css", "app.js", "backup.js", "providers.js", "katex.js", "marked.js",
                      "notes.js", "preview.js", "preview.css", "reflection.js", "render.js", "render.css"))):
         if not file.is_file() or not file.stat().st_size:
             raise RuntimeError(f"Missing resource: {file.name}")
@@ -47,6 +48,9 @@ def check():
         restored = Store(folder / "location.json").get(record["id"])
         if restored["memo"] != "読書メモ":
             raise RuntimeError("Reading data did not round-trip")
+        report = inspect_library(folder)
+        if report["healthy"] != 1 or report["issues"]:
+            raise RuntimeError("Reading data inspection failed")
         OAuthLogin(folder)
         for factory in (ClaudeAI, lambda token: ResponsesAI("api", token)):
             factory(lambda: "")

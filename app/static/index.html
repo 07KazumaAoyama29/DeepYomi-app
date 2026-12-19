@@ -104,17 +104,108 @@
       <button id="saveReview" type="button" class="primary">判定設定を保存</button>
       <small role="status" id="reviewStatus"></small>
     </div>
-    <form id="setupForm" class="panel">
-      <h2>データの保存先</h2>
-      <p>指定したフォルダの直下にある DeepYomiData を使います。既存のデータがあれば読み込みます。</p>
-      <p id="setupError" class="error"></p>
-      <label>既存フォルダの絶対パス<input id="path" type="text" required autocomplete="off" placeholder="例　C:\Users\…\Documents、/Users/…/Documents、/home/…/Documents"></label>
-      <button class="primary" type="submit">このフォルダを使う</button>
-      <div id="legacyFolders" hidden>
-        <p>以前のID形式の資料フォルダがあります。現在の保存先でタイトルに変更できます。別のアプリで開いているファイルは閉じてください。</p>
-        <button type="button" id="renameFolders">既存の資料フォルダ名をタイトルに変更</button>
+    <div class="panel">
+      <form id="setupForm">
+        <h2>データの保存先</h2>
+        <p>選んだフォルダの直下に DeepYomiData を作ります。既存のデータを開くときは DeepYomiData の親フォルダを選んでください。</p>
+        <p id="setupError" class="error" role="alert"></p>
+        <label for="path">既存フォルダの絶対パス</label>
+        <div class="pathRow">
+          <input id="path" type="text" required autocomplete="off" placeholder="例　C:\Users\…\Documents、/Users/…/Documents">
+          <button type="button" id="chooseLibrary">フォルダを選択</button>
+        </div>
+        <button class="primary" type="submit" id="applyLibrary">このフォルダを使う</button>
+        <div id="legacyFolders" hidden>
+          <p>以前のID形式の資料フォルダがあります。現在の保存先でタイトルに変更できます。別のアプリで開いているファイルは閉じてください。</p>
+          <button type="button" id="renameFolders">既存の資料フォルダ名をタイトルに変更</button>
+        </div>
+      </form>
+      <div id="restoreWelcome" hidden>
+        <p>以前の読書記録をお持ちですか？　保存先の設定や AI 接続の前でも復元できます。</p>
+        <button type="button" id="firstRestore">バックアップから復元</button>
       </div>
-    </form>
+      <details id="backupPanel">
+        <summary>点検・バックアップ・復元</summary>
+        <p id="backupSource"></p>
+        <small id="lastBackup"></small>
+        <div class="row backupActions">
+          <button id="scanLibrary" type="button">読書データを点検</button>
+          <button id="createBackup" type="button" class="primary">バックアップを作成</button>
+          <button id="verifyBackup" type="button">バックアップを確認</button>
+          <button id="restoreBackup" type="button">バックアップから復元</button>
+        </div>
+        <small>点検・照合は読み取り専用です。AI には送信しません。</small>
+        <div id="backupCreate" hidden>
+          <h3>新しい ZIP を作成</h3>
+          <p>読書記録・過去版・以前の添付を含みます。接続設定や認証情報は含みません。ZIP は暗号化されないため、保管場所にご注意ください。</p>
+          <label for="backupFolder">バックアップ先</label>
+          <div class="pathRow">
+            <input id="backupFolder" autocomplete="off" placeholder="保存先フォルダの絶対パス">
+            <button type="button" id="chooseBackup">フォルダを選択</button>
+          </div>
+          <button type="button" id="estimateBackup">容量を確認</button>
+          <p id="backupSize" aria-live="polite"></p>
+          <button type="button" id="writeBackup" class="primary" hidden>作成して照合</button>
+        </div>
+        <div id="backupVerify" hidden>
+          <h3>作成時の記録と照合</h3>
+          <p>ZIP 内のファイルに欠損や変化がないかを調べます。現在の読書データとの差分は比較しません。</p>
+          <label for="backupZip">確認する ZIP</label>
+          <div class="pathRow">
+            <input id="backupZip" autocomplete="off" placeholder="ZIP ファイルの絶対パス">
+            <button type="button" id="chooseZip">ZIP を選択</button>
+          </div>
+          <button id="checkBackup" type="button" class="primary">照合する</button>
+        </div>
+        <div id="backupRestore" hidden>
+          <h3>バックアップから復元</h3>
+          <p>ご自身が DeepYomi で作成した ZIP を選んでください。復元した記録は新しいフォルダに保存し、現在の記録はそのまま残します。</p>
+          <label for="restoreZip">復元する ZIP</label>
+          <div class="pathRow">
+            <input id="restoreZip" autocomplete="off" placeholder="ZIP ファイルの絶対パス">
+            <button type="button" id="chooseRestoreZip">ZIP を選択</button>
+          </div>
+          <button id="previewRestore" type="button" class="primary">内容を確認</button>
+          <div id="restoreDestination" hidden>
+            <div id="restoreInfo" role="status" class="notice"></div>
+            <label for="restoreFolder">復元先の親フォルダ</label>
+            <div class="pathRow">
+              <input id="restoreFolder" autocomplete="off" placeholder="既存フォルダの絶対パス">
+              <button type="button" id="chooseRestoreFolder">フォルダを選択</button>
+            </div>
+            <p>この中に「DeepYomi-Restored-日時」を作ります。復元後に、保存先を切り替えるか選べます。</p>
+            <button id="runRestore" type="button" class="primary">新しいフォルダに復元</button>
+          </div>
+        </div>
+        <div id="backupProgress" hidden>
+          <p id="backupStage" role="status"></p>
+          <progress id="backupBar" aria-label="処理の進み具合"></progress>
+          <button type="button" id="stopBackup">中止</button>
+        </div>
+        <p id="backupError" class="error" role="alert"></p>
+        <div id="backupResult" aria-live="polite"></div>
+        <div id="restoreChoice" hidden>
+          <p>対話履歴は引き継ぎます。Codex CLI は新しいセッションで続けます。別の PC では AI 接続を設定し直してください。</p>
+          <div class="row">
+            <button type="button" id="useRestored" class="primary">復元したライブラリを使う</button>
+            <button type="button" id="keepLibrary">現在のライブラリを使い続ける</button>
+          </div>
+        </div>
+        <button id="closeBackup" type="button" class="compact" hidden>閉じる</button>
+      </details>
+    </div>
+    <footer id="appInfo">
+      <span id="appVersion">DeepYomi</span>
+      <a href="https://github.com/07KazumaAoyama29/DeepYomi-app/releases" target="_blank" rel="noopener noreferrer">リリース情報</a>
+      <details id="updateHelp">
+        <summary>更新方法</summary>
+        <ol>
+          <li>保存先を控え、考察の保存と AI の処理が終わったら「点検・バックアップ・復元」でバックアップを作成し、照合の完了を確認します。</li>
+          <li>アプリを終了し、新版を別の空のフォルダに展開します。旧版は残しておきます。</li>
+          <li>新版で以前の資料を開きます。保存先を求められたら、元の DeepYomiData の親フォルダを選びます。記録が開けば復元は不要です。</li>
+        </ol>
+      </details>
+    </footer>
   </section>
   <section id="library" hidden>
     <h1>ライブラリ</h1>

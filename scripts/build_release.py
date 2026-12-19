@@ -15,9 +15,9 @@ import tempfile
 SCRIPTS = Path(__file__).resolve().parent
 ROOT = SCRIPTS.parent
 APP = ROOT / "app"
-ASSETS = ("app.js", "index.html", "katex.js", "marked.js", "notes.js", "preview.css",
+ASSETS = ("app.js", "backup.js", "index.html", "katex.js", "marked.js", "notes.js", "preview.css",
           "preview.js", "providers.js", "reflection.js", "render.css", "render.js", "style.css")
-RESOURCES = ("AGENTS.md", "skills/別の視点/SKILL.md", *("static/" + f for f in ASSETS))
+RESOURCES = ("VERSION", "AGENTS.md", "skills/別の視点/SKILL.md", *("static/" + f for f in ASSETS))
 SYSTEM_LIBRARIES = frozenset({
     "libbz2.so.1.0", "libcrypto.so.3", "libssl.so.3", "libffi.so.8", "libgcc_s.so.1",
     "liblzma.so.5", "libstdc++.so.6", "libz.so.1", "libexpat.so.1", "libuuid.so.1",

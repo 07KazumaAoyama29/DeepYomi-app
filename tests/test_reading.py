@@ -371,6 +371,17 @@ class AppTest(unittest.TestCase):
                 status = json.load(fetch(req))
                 self.assertEqual(status["books"][0]["id"],self.bid)
                 self.assertTrue(status["supportsNotesDownload"])
+                for browser in ({"Origin": url}, {"Sec-Fetch-Site": "same-origin"}):
+                    change = dict(text="stale tab", previous="")
+                    request = urllib.request.Request(url+"/api/saveChatInstructions",
+                                                     json.dumps(change).encode(), {**headers, **browser})
+                    with self.assertRaises(HTTPError) as stale:
+                        fetch(request)
+                    self.assertIn("再読み込み", json.load(stale.exception)["error"])
+                    self.assertEqual(self.lab.store.chat_instructions(), "")
+                current = dict(id=self.bid, expectedLibrary=status["libraryView"])
+                req = urllib.request.Request(url+"/api/book", json.dumps(current).encode(), {**headers, "Origin":url})
+                self.assertEqual(json.load(fetch(req))["id"], self.bid)
                 self.req("save", revision=self.req("book")["revision"], output="考察のみ\n")
                 req = urllib.request.Request(url+"/api/downloadNotes",json.dumps({"id":self.bid}).encode(),headers)
                 self.assertEqual(json.load(fetch(req)),dict(title="空の観察",output="考察のみ\n"))

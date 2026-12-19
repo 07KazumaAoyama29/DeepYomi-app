@@ -3,6 +3,7 @@ import {setupPreview} from './preview.js'
 import {setupReflection,readingState} from './reflection.js'
 import {insertHeading,dialogueLog,locationOf,relocate} from './notes.js'
 import {setupProviders,providerName} from './providers.js'
+import {setupBackups} from './backup.js'
 
 const $ = id => document.getElementById(id)
 for (const pane of ['chat','note']) {
@@ -72,7 +73,8 @@ async function api(action, data = {}) {
   try {
     const response = await fetch('/api/' + action, {
       method:'POST', headers:{'Content-Type':'application/json','X-ReadingLab':'1'},
-      body:JSON.stringify(action === 'status' ? data : {...data,expectedProvider:config?.provider})
+      body:JSON.stringify({...data, expectedLibrary:libraryView,
+        expectedProvider:action === 'status' ? undefined : config?.provider})
     })
     result = await response.json()
     if (response.ok && !result.error) return result
@@ -115,7 +117,7 @@ function modal(title, content, ok, submit) {
   return apply
 }
 
-let config, page, book, selected, filter = '', formDirty = false, editing = false
+let config, libraryView, page, book, selected, filter = '', formDirty = false, editing = false
 const drafts = new Map(), positions = new Map()
 const draft = () => {
   if (!drafts.has(selected)) drafts.set(selected,{text:'',files:[],ref:'',fresh:false,material:true})
@@ -150,6 +152,7 @@ function show(id) {
   window.scrollTo(0,0)
 }
 async function canLeave() {
+  if (backups.busy()) return alertUser('点検・バックアップ・復元の処理が終わるまでお待ちください。')
   if (sending.size) return false
   if (savingBook) return false
   if (formDirty && !confirm('保存していない資料の変更を破棄しますか？')) return false
@@ -292,6 +295,7 @@ $('saveReview').onclick = async () => {
   } finally { $('saveReview').disabled = false }
 }
 const renderProvider = setupProviders(api, refreshConnection)
+const backups = setupBackups(api, switchLibrary, start)
 function refreshConnection(data) {
   config = data
   generationOptions()
@@ -300,14 +304,17 @@ function refreshConnection(data) {
   $('light').classList.toggle('ready',config.ai)
 }
 function configure(data) {
+  if (data.libraryView) libraryView = data.libraryView
+  asText('appVersion',data.appVersion ? 'DeepYomi v'+data.appVersion : 'DeepYomi（バージョン不明）')
   refreshConnection(data)
   const ready = !!config.path && !config.errorMessage
   for (const b of document.querySelectorAll('[data-go]')) b.disabled = !ready
   $('firstSetup').hidden = ready
   $('legacyFolders').hidden = !ready || !config.books.some(item=>item.legacyFolder)
   $('path').value = config.path || ''
+  backups.configure(data, ready)
   asText('setupError', config.errorMessage)
-  if (ready) library()
+  if (ready && !data.backupJob) library()
   else show('setup')
 }
 $('verifyChat').onclick = async () => {
@@ -345,21 +352,25 @@ $('renameFolders').onclick = async () => {
     alertUser(result.renamed+' 件の資料フォルダ名を変更しました。')
   } finally { $('renameFolders').disabled = false }
 }
-$('setupForm').onsubmit = async e => {
-  e.preventDefault()
-  const path = $('path').value.trim()
-  const moving = path !== config.path
+async function switchLibrary(action, data) {
+  const moving = action === 'useRestored' || data.path !== config.path
   if (moving && [...drafts.values()].some(d => d.text || d.files.length)
       && !confirm('保存先を変更すると未送信の下書きが失われます。続けますか？')) return
+  const result = await api(action, data)
+  if (moving) {
+    positions.clear()
+    drafts.clear()
+    clearTimeout(pollTimer)
+    book = selected = null
+  }
+  configure(result)
+}
+$('setupForm').onsubmit = async e => {
+  e.preventDefault()
   const submit = e.submitter
   submit.disabled = true
   try {
-    const result = await api('configure',{path})
-    if (moving) {
-      positions.clear()
-      drafts.clear()
-    }
-    configure(result)
+    await switchLibrary('configure',{path:$('path').value.trim()})
   } catch(err) {
     asText('setupError', err.message)
   } finally { submit.disabled = false }
@@ -872,7 +883,7 @@ async function flush() {
 }
 $('save').onclick = flush
 window.addEventListener('beforeunload',e => {
-  if (instructionsDirty() || reflection.dirty() || sending.size || formDirty || saving || dirty() || [...drafts.values()].some(d => d.text || d.files.length)) {
+  if (backups.busy() || instructionsDirty() || reflection.dirty() || sending.size || formDirty || saving || dirty() || [...drafts.values()].some(d => d.text || d.files.length)) {
     e.preventDefault()
     e.returnValue = ''
   }

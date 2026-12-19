@@ -9,6 +9,20 @@ from desktop_browser import open_url
 
 
 class PlatformTest(unittest.TestCase):
+    def test_reader_rejects_second_instance_including_previous_preview(self):
+        from server import Handler, create_server
+        from loopback import LoopbackServer
+        # The public preview used HTTPServer's default address reuse policy.
+        with LoopbackServer(0, Handler) as old:
+            port = old.server_port
+            with self.assertRaises(OSError), create_server(None, port):
+                self.fail("Two readers are listening on the same port")
+        with create_server(None, port):
+            with self.assertRaises(OSError), LoopbackServer(port, Handler):
+                self.fail("A previous preview can start over an active reader")
+            with self.assertRaises(OSError), create_server(None, port):
+                self.fail("A second reader can use the same port")
+
     def test_separate_port_uses_separate_config_and_loopback_url(self):
         import server
         from io import StringIO

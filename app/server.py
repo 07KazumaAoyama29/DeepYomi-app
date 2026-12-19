@@ -80,7 +80,13 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(size))
             if not isinstance(payload, dict):
                 raise TypeError
-            result = self.server.lab.dispatch(self.path[5:], payload)
+            action = self.path[5:]
+            # A preview.2/.3 tab left open across a restart can address the same
+            # book IDs in a restored copy. Only status may bootstrap a browser.
+            browser = "Origin" in self.headers or "Sec-Fetch-Site" in self.headers
+            if browser and action != "status" and "expectedLibrary" not in payload:
+                raise ValueError("旧版の画面です。編集中の文章を退避し、画面を再読み込みしてください。")
+            result = self.server.lab.dispatch(action, payload)
         except (KeyError, TypeError, AttributeError, UnicodeError, json.JSONDecodeError):
             return self.json(400, dict(error="入力または応答の形式を確認してください。"))
         except ValueError as exc:

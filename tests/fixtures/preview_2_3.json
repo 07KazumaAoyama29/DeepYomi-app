@@ -1,0 +1,233 @@
+{
+  "releases": {
+    "v0.2.0-preview.2": "7d05e959adc0cd534a783b80e0a1898b54627d7b",
+    "v0.2.0-preview.3": "e60b7cb790eb268334eebe9340da1faf5382c418"
+  },
+  "files": {
+    "format.json": {
+      "schema": "ReadingLab/1",
+      "id": "f58d9f0413dd4753b1dca51e73ce2263"
+    },
+    "library/空の観察/attachments/4c77e86b447843d8812b6d02cdbda9b1.pdf": "JVBERi0xLjMKJeLjz9MKMSAwIG9iago8PAovUHJvZHVjZXIgKHB5cGRmKQo+PgplbmRvYmoKMiAwIG9iago8PAovVHlwZSAvUGFnZXMKL0NvdW50IDIKL0tpZHMgWyA0IDAgUiA2IDAgUiBdCj4+CmVuZG9iagozIDAgb2JqCjw8Ci9UeXBlIC9DYXRhbG9nCi9QYWdlcyAyIDAgUgo+PgplbmRvYmoKNCAwIG9iago8PAovVHlwZSAvUGFnZQovUmVzb3VyY2VzIDw8Ci9Gb250IDw8Ci9GMSA8PAovVHlwZSAvRm9udAovU3VidHlwZSAvVHlwZTEKL0Jhc2VGb250IC9IZWx2ZXRpY2EKPj4KPj4KPj4KL01lZGlhQm94IFsgMC4wIDAuMCAyNDAgMjQwIF0KL1BhcmVudCAyIDAgUgovQ29udGVudHMgNSAwIFIKPj4KZW5kb2JqCjUgMCBvYmoKPDwKL0xlbmd0aCAzOQo+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDI0IDEyMCBUZCAoQ2xvdWQtNzIpIFRqIEVUCmVuZHN0cmVhbQplbmRvYmoKNiAwIG9iago8PAovVHlwZSAvUGFnZQovUmVzb3VyY2VzIDw8Cj4+Ci9NZWRpYUJveCBbIDAuMCAwLjAgMjQwIDI0MCBdCi9QYXJlbnQgMiAwIFIKPj4KZW5kb2JqCnhyZWYKMCA3CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDU0IDAwMDAwIG4gCjAwMDAwMDAxMTkgMDAwMDAgbiAKMDAwMDAwMDE2OCAwMDAwMCBuIAowMDAwMDAwMzQ5IDAwMDAwIG4gCjAwMDAwMDA0MzggMDAwMDAgbiAKdHJhaWxlcgo8PAovU2l6ZSA3Ci9Sb290IDMgMCBSCi9JbmZvIDEgMCBSCj4+CnN0YXJ0eHJlZgo1MzIKJSVFT0YK",
+    "library/空の観察/attachments/4c77e86b447843d8812b6d02cdbda9b1.pdf.txt": "[p.1]\nCloud-72",
+    "library/空の観察/attachments/5bc5a8b1d6574cb4b12618c5f8f6578c.webp": "UklGRjQAAABXRUJQVlA4ICgAAABwAQCdASoIAAgAAUAmJaACdAFAAAD+9pWX/pNn/9Js//pNnwffyAAA",
+    "library/空の観察/backups/1797684778364371900-aa0a9b062b58bd83530ea451a9928bbe.md": "",
+    "library/空の観察/backups/1797684778778282300-7612d58cf9df1fc47d13bbe7d0eeaf2b.md": "### 雲の色は？\n\n初稿",
+    "library/空の観察/backups/links-6480103fb509bcf514414a73df342235.json": {
+      "59bc5735b2ea4ae5abbc4beffcb40f43": {
+        "at": 0,
+        "line": "### 雲の色は？",
+        "ids": []
+      }
+    },
+    "library/空の観察/backups/links-d3c06d8a22822e9d9596e42aebd28203.json": {
+      "59bc5735b2ea4ae5abbc4beffcb40f43": {
+        "at": 0,
+        "line": "### 雲の色は？",
+        "ids": []
+      }
+    },
+    "library/空の観察/covers/dd3746b7cf3348c39e3e5c3fdcd8c1c0.png": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGO01Z/PgA0wYRUdtBIA1SgBG0aiVDMAAAAASUVORK5CYII=",
+    "library/空の観察/memo-history/81536e18e995484c9f26bf99058ca6ff.md": "雲の色は？\n雨の理由は？\n雨は心地よい",
+    "library/空の観察/memo-history/ca3a881e1da445e2a617f5730478eef4.md": "雲の色は？\n雨の理由は？\n雨は心地よい\n虹の観察",
+    "library/空の観察/metadata.json": {
+      "title": "空の観察",
+      "author": "雲の会",
+      "source": "ある夏の観察日記",
+      "urls": "",
+      "extra": "",
+      "id": "769b58409afb4c62b819ea52bbdfd7fe",
+      "schema": "ReadingLab/1",
+      "created": "2026-12-19T12:52:58.384372+00:00",
+      "cover": "dd3746b7cf3348c39e3e5c3fdcd8c1c0.png",
+      "memoVersion": "ca3a881e1da445e2a617f5730478eef4",
+      "attachments": [
+        {
+          "id": "4c77e86b447843d8812b6d02cdbda9b1.pdf",
+          "name": "空.pdf",
+          "warning": "抽出できなかったページ：2。読書メモだけでも続行できます。"
+        }
+      ]
+    },
+    "library/空の観察/output.md": "### 雲の色は？\n\n初稿\n第二稿",
+    "library/空の観察/reflection.json": {
+      "analysis": "雨の感覚からしくみへの関心が生まれた。",
+      "analyzedAt": "2026-12-19T12:52:58.870018+00:00",
+      "limited": false,
+      "workRating": 4,
+      "experienceRating": 5,
+      "impression": "雨の見方が変わった。",
+      "revision": 2,
+      "completedAt": "2026-12-19T12:52:58.819800+00:00",
+      "webRequested": false,
+      "searched": false
+    },
+    "library/空の観察/topics.json": [
+      {
+        "id": "59bc5735b2ea4ae5abbc4beffcb40f43",
+        "title": "雲の色は？",
+        "original": "雲の色は？",
+        "state": "完了",
+        "origin": "self",
+        "manual": false,
+        "score": 4,
+        "evidence": "雲の色は？",
+        "hidden": false,
+        "memoVersion": "81536e18e995484c9f26bf99058ca6ff",
+        "parent": null,
+        "model": "検証用A",
+        "effort": "low",
+        "messages": [
+          {
+            "id": "3f9a3197e3834b4793b389f2eaa06c50",
+            "time": "2026-12-19T12:52:58.552804+00:00",
+            "role": "user",
+            "text": "白く見える理由は？",
+            "files": [
+              {
+                "id": "5bc5a8b1d6574cb4b12618c5f8f6578c.webp",
+                "name": "参考.webp",
+                "warning": ""
+              }
+            ],
+            "error": "",
+            "progress": "",
+            "status": "done",
+            "style": "standard",
+            "ref": "",
+            "material": true,
+            "skill": ""
+          },
+          {
+            "id": "78599035c897400c8fed5bfff60f1281",
+            "time": "2026-12-19T12:52:58.570854+00:00",
+            "role": "assistant",
+            "text": "検証用の**回答**　$x^2 + y^2$\n\n```python\nprint(123)\n```\n\n※ 空.pdf：抽出できなかったページ：2。読書メモだけでも続行できます。",
+            "files": [],
+            "error": "",
+            "progress": "",
+            "status": "done",
+            "model": "検証用A",
+            "effort": "low",
+            "provider": "codex"
+          }
+        ],
+        "session": "90984af01bdf4d3a937756f04ad73d27",
+        "seen": "1797684778364371900-aa0a9b062b58bd83530ea451a9928bbe",
+        "busy": false,
+        "rationale": "引用からの理由",
+        "focus": "検討する条件"
+      },
+      {
+        "id": "fe16cdeff6184051bc6dae474bcdeb6f",
+        "title": "雨の理由は？",
+        "original": "雨の理由は？",
+        "state": "議論中",
+        "origin": "self",
+        "manual": false,
+        "score": 5,
+        "evidence": "雨の理由は？",
+        "hidden": false,
+        "memoVersion": "81536e18e995484c9f26bf99058ca6ff",
+        "parent": null,
+        "model": "検証用A",
+        "effort": "low",
+        "messages": [
+          {
+            "id": "a08f5fb0758648ba9d8ab1a5ac2c4c76",
+            "time": "2026-12-19T12:52:58.629028+00:00",
+            "role": "user",
+            "text": "雨粒はなぜ落ちる？",
+            "files": [],
+            "error": "",
+            "progress": "",
+            "status": "done",
+            "style": "standard",
+            "ref": "",
+            "material": true,
+            "skill": ""
+          },
+          {
+            "id": "8c82e31b554142398ed541913d814d2c",
+            "time": "2026-12-19T12:52:58.632879+00:00",
+            "role": "assistant",
+            "text": "検証用の**回答**　$x^2 + y^2$\n\n```python\nprint(123)\n```\n\n※ 空.pdf：抽出できなかったページ：2。読書メモだけでも続行できます。",
+            "files": [],
+            "error": "",
+            "progress": "",
+            "status": "done",
+            "model": "検証用A",
+            "effort": "low",
+            "provider": "codex"
+          }
+        ],
+        "session": "1b8af177fab345c58c861915fd336bcd",
+        "seen": "1797684778364371900-aa0a9b062b58bd83530ea451a9928bbe",
+        "busy": false,
+        "rationale": "引用からの理由",
+        "focus": "検討する条件"
+      },
+      {
+        "id": "1d0508938a544f08b3dc19b6066dfb21",
+        "title": "雨が心地よいのはなぜ？",
+        "original": "雨が心地よいのはなぜ？",
+        "state": "未着手",
+        "origin": "ai",
+        "manual": false,
+        "score": 2,
+        "evidence": "雨は心地よい",
+        "hidden": true,
+        "memoVersion": "81536e18e995484c9f26bf99058ca6ff",
+        "parent": null,
+        "model": "検証用A",
+        "effort": "low",
+        "messages": [],
+        "session": null,
+        "seen": null,
+        "busy": false,
+        "rationale": "引用からの理由",
+        "focus": "検討する条件"
+      },
+      {
+        "id": "fff3d335543242a0af086f2cb73183e6",
+        "title": "他の惑星ではどうか？",
+        "original": "他の惑星ではどうか？",
+        "state": "未着手",
+        "origin": "proposal",
+        "manual": false,
+        "score": 1,
+        "evidence": "雲の色は？",
+        "hidden": false,
+        "memoVersion": "81536e18e995484c9f26bf99058ca6ff",
+        "parent": null,
+        "model": "検証用A",
+        "effort": "low",
+        "messages": [],
+        "session": null,
+        "seen": null,
+        "busy": false,
+        "rationale": "引用からの理由",
+        "focus": "検討する条件"
+      }
+    ],
+    "library/空の観察 [70fd1802]/attachments": null,
+    "library/空の観察 [70fd1802]/backups": null,
+    "library/空の観察 [70fd1802]/covers": null,
+    "library/空の観察 [70fd1802]/memo-history/adabdb38054941f798ead5b7877872c5.md": "冬の観察",
+    "library/空の観察 [70fd1802]/metadata.json": {
+      "title": "空の観察",
+      "author": "",
+      "source": "",
+      "urls": "",
+      "extra": "",
+      "id": "70fd180245f043f887e14b7eec821520",
+      "schema": "ReadingLab/1",
+      "created": "2026-12-19T12:52:58.418673+00:00",
+      "cover": null,
+      "memoVersion": "adabdb38054941f798ead5b7877872c5",
+      "attachments": []
+    },
+    "library/空の観察 [70fd1802]/output.md": "",
+    "library/空の観察 [70fd1802]/topics.json": []
+  }
+}

@@ -25,6 +25,7 @@ from pypdf import PdfReader
 _APP = (Path(sys.executable).resolve().parent if getattr(sys, "frozen", False)
         else Path(__file__).resolve().parents[1])
 _SCHEMA = "ReadingLab/1"
+_RESTORE_PREFIX = ".DeepYomi-restore-"
 _ID = r"[0-9a-f]{32}"
 _IMAGE = r"\.(?:png|jpg|webp)"
 _ATTACHMENT = _ID + r"\.(?:png|jpg|webp|txt|md|pdf)"
@@ -345,9 +346,13 @@ class Store:
         self.config.parent.mkdir(parents=True, exist_ok=True)
         _write_json(self._generation_path(), settings)
 
-    def configure(self, path: str):
+    def configure(self, path: str, *, expected_identity=None):
         selected = _location(path)
+        if selected.name.casefold().startswith(_RESTORE_PREFIX.casefold()):
+            raise ValueError("復元中の一時フォルダは使用できません。元の ZIP からもう一度復元してください。")
         root = _child(selected, "DeepYomiData")
+        if expected_identity is not None and (selected != Path(path) or not root.is_dir()):
+            raise ValueError("復元した読書データが見つかりません。復元先を確認してください。")
         if not root.exists():
             if self.path and selected == Path(self.path):
                 raise ValueError("以前の保存領域が見つかりません。接続や保存先を確認してください。")
@@ -358,6 +363,8 @@ class Store:
                 _write_json(staging / "format.json", {"schema": _SCHEMA, "id": uuid.uuid4().hex})
                 staging.rename(root)
         identity, library = self._open(selected)
+        if expected_identity is not None and identity != expected_identity:
+            raise ValueError("復元先が別のライブラリに変わっています。保存先は変更していません。")
         with tempfile.TemporaryFile(dir=library) as probe:
             probe.write(b"ReadingLab")
             probe.flush()
@@ -500,13 +507,14 @@ class Store:
             self._stamp = None
         return len(moved)
 
-    def list_books(self):
+    def list_books(self, *, probe=True):
         if not self.path and not self._config_error:
             return []
         library = self._library()
         rows = []
-        with tempfile.TemporaryFile(dir=library):
-            pass
+        if probe:
+            with tempfile.TemporaryFile(dir=library):
+                pass
         damaged = []
         for folder, meta in self._records(library, damaged).values():
             try:

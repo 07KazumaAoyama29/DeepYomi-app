@@ -8,6 +8,9 @@ import uuid
 from datetime import datetime, timezone
 
 from ai_contract import AIClient, Stopped
+from app_paths import app_version
+from backup_jobs import BackupJobs
+from path_picker import choose_path
 from providers import Providers
 import chat_skills
 
@@ -186,6 +189,9 @@ class ReadingLab:
         self.store.generation_provider = self.provider
         self.connecting = False
         self.lock = threading.RLock()
+        self.backup = BackupJobs(store, self.lock)
+        # A restored copy has the same book IDs as its source. Invalidate old tabs on switch.
+        self.library_view = uuid.uuid4().hex
         self.jobs = {}
         self.pending = 0
         self.live = {}
@@ -197,7 +203,7 @@ class ReadingLab:
     def status(self):
         books, error = [], ""
         try:
-            books = self.store.list_books()
+            books = self.store.list_books(probe=not self.backup.busy)
         except (ValueError, OSError) as exc:
             error = str(exc) if isinstance(exc, ValueError) else "保存先にアクセスできません。再指定してください。"
         try:
@@ -205,7 +211,9 @@ class ReadingLab:
         except (OSError, ValueError):
             generation = None
         connection = self.ai.connection() if isinstance(self.ai, Providers) else dict(connected=bool(self.ai.models))
-        return dict(path=self.store.path, errorMessage=error, books=books, models=self.ai.models, generation=generation,
+        return dict(path=self.store.path, libraryView=self.library_view, appVersion=app_version(), errorMessage=error,
+                    books=books, models=self.ai.models, generation=generation,
+                    lastBackup=self.backup.last(), backupJob=self.backup.state.copy() if self.backup.busy else None,
                     provider=self.provider, connection=connection,
                     supportsNotesDownload=True,
                     ai=bool(self.ai.models), notice=self.ai.notice, skills=list(chat_skills.catalog()))
@@ -242,9 +250,25 @@ class ReadingLab:
         if data.get("expectedProvider", "codex") != self.provider:
             raise ValueError("別の画面で AI 接続先が変わりました。画面を再読み込みしてください。")
 
+    def _check_library_view(self, data):
+        if data.get("expectedLibrary", self.library_view) != self.library_view:
+            raise ValueError("別の画面で保存先が変わりました。編集中の文章を退避し、画面を再読み込みしてください。")
+
     def dispatch(self, action, data):
+        if action == "choosePath":
+            return dict(path=choose_path(data.get("kind")))
+        if action in ("backupStart", "backupState", "backupCancel"):
+            with self.lock:
+                self._check_library_view(data)
+                if action == "backupStart":
+                    if self.jobs or self.pending or self.connecting:
+                        raise ValueError("AI 処理が終わってから点検・バックアップ・復元を開始してください。")
+                    return self.backup.start(data)
+                return self.backup.poll(data.get("id"), stop=action == "backupCancel")
         if action in ("provider", "verifyChat"):
             with self.lock:
+                self._check_library_view(data)
+                self.backup.require_idle()
                 self.check_provider(data)
                 if self.jobs or self.pending:
                     raise ValueError("AI 処理中です。完了後に確認してください。")
@@ -272,6 +296,8 @@ class ReadingLab:
         bid = data.get("id")
         if action in ("generate", "suggest", "add", "reviewRelated", "analyzeReflection"):
             with self.lock:
+                self._check_library_view(data)
+                self.backup.require_idle()
                 self.check_provider(data)
                 self.pending += 1
             try:
@@ -282,6 +308,10 @@ class ReadingLab:
                 with self.lock:
                     self.pending -= 1
         with self.lock:
+            self._check_library_view(data)
+            # Reading a book can itself write interrupted replies back to topics.json.
+            if action != "status":
+                self.backup.require_idle()
             if action in ("send", "setGeneration") or action == "update" and ("model" in data or "effort" in data):
                 self.check_provider(data)
             if action == "status":
@@ -338,10 +368,15 @@ class ReadingLab:
                                     reviewEffort=data["reviewEffort"])
                 self.store.save_generation_settings(settings)
                 return dict(generation=settings)
-            if action == "configure":
-                if self.jobs or self.pending:
+            if action in ("configure", "useRestored"):
+                if self.jobs or self.pending or self.connecting:
                     raise ValueError("AI 処理中です。完了後に保存先を変更してください。")
-                self.store.configure(data["path"])
+                if action == "useRestored":
+                    self.backup.activate(data.get("id"))
+                else:
+                    self.store.configure(data["path"])
+                    self.backup.state = {}
+                self.library_view = uuid.uuid4().hex
                 return self.status()
             if action == "renameFolders":
                 if self.jobs or self.pending:
@@ -686,5 +721,8 @@ AIの回答や考察中のAI引用は読者の意見と区別。思考の深化�
 
     def shutdown(self):
         with self.lock:
+            self.backup.cancel.set()
             for event in self.jobs.values():
                 event.set()
+        if self.backup.worker and self.backup.worker.is_alive():
+            self.backup.worker.join(timeout=4)

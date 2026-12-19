@@ -73,6 +73,29 @@ button:is(.primary,.on):hover:not(:disabled){background:#efe3ce;border-color:#ef
 #setup{max-width:800px;margin:auto}
 #setup .panel{max-width:none;padding:clamp(18px,3vw,32px);margin-top:16px}
 #setup h2{margin:0}
+#setup #appInfo{margin:18px 0;gap:8px 18px}
+#appInfo a,#appInfo summary{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+#appInfo details[open]{flex-basis:100%}
+#appInfo ol{padding-left:1.6em;line-height:1.8}
+#setup .pathRow{display:flex;align-items:center;gap:10px;margin:5px 0 12px;flex-wrap:wrap}
+#setup .pathRow input{margin:0;flex:1 1 245px;min-width:0}
+#setup .pathRow button{flex:none}
+#backupPanel{margin:22px 0 0;padding:14px 0 0;border-bottom:0}
+#backupPanel summary{font-weight:600;font-size:15px}
+#backupPanel .backupActions{margin:14px 0 8px}
+#backupPanel :is(#backupSource,#backupSize,#backupResult){white-space:pre-line}
+#backupPanel :is(#backupCreate,#backupVerify,#backupRestore,#backupProgress,#backupResult:not(:empty)){margin-top:16px;border-top:1px solid var(--line)}
+#restoreWelcome{margin-top:18px}
+#restoreInfo{margin:14px 0}
+#backupPanel[open] .backupActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:540px){#backupPanel[open] .backupActions{grid-template-columns:1fr}}
+#backupPanel #backupResult:not(:empty){padding:14px 0;font-size:14px}
+#backupPanel #backupResult strong{display:block;color:var(--accent);font-size:15px}
+#backupPanel #backupResult ul{padding-left:20px}
+#backupPanel #closeBackup{display:block;margin-top:12px}
+#backupPanel #backupBar{width:100%;accent-color:var(--gold);display:block;margin:8px 0 14px}
+#backupPanel #backupSize:empty{display:none}
+@media(max-width:540px){#backupPanel .backupActions button,#setup .pathRow button{width:100%}}
 #setup h3{font-size:17px;margin:18px 0 8px}
 #setup p{font-size:14px;margin:8px 0 14px}
 :is(#setup,#generationSettings,#reflectionSettings) label{font-size:14px;color:var(--ink)}
