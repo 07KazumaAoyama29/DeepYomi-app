@@ -1,31 +1,32 @@
+# Python environments and build output
 __pycache__/
 *.pyc
 .venv/
 .build-venv/
 /build/
 /dist/
-.superpowers/
-.codex/
+
+# Local secrets and credentials
 .env*
-ReadingLabData/
-DeepYomiData/
-.DS_Store
-Thumbs.db
 *.pem
 *.key
 credentials.json
 tokens.json
+auth.json
+
+# Reading data and application settings
+DeepYomiData/
 library/
 location.json
 generation.json
 generation-*.json
 provider.json
 cli-check.json
-auth.json
 windows-terms.txt
 chat-instructions.json
 *.log
 *.sqlite*
-docs/ui-reference.html
-DEVELOPMENT_REQUEST.md
-docs/verification.md
+
+# OS metadata
+.DS_Store
+Thumbs.db
