@@ -50,6 +50,13 @@ class ProtocolTests(unittest.TestCase):
             self.assertIn("/opt/homebrew/bin", dirs)
             self.assertTrue(all(Path(item).is_absolute() for item in dirs))
 
+    def test_source_skill_locations(self):
+        root = Path(__file__).resolve().parents[1]
+        paths = chat_skills.roots()
+        self.assertEqual(paths["Project"], root / ".agents/skills")
+        self.assertEqual(paths["Workspace"], root.parent / ".agents/skills")
+        self.assertTrue((paths["DeepYomi"] / "別の視点/SKILL.md").is_file())
+
     def test_frozen_environment_and_fingerprint(self):
         binary = self.tmp / "DeepYomi"
         binary.write_bytes(b"bundled code")

@@ -55,7 +55,7 @@ def smoke(folder, browser_check=None):
             # Only the smoke test's disposable profile has a simulated prior choice.
             # Never create acceptance records for the user's own profile.
             from unittest.mock import patch
-            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
             import windows_terms
             profile = home / "DeepYomi" / f"test-{port}"
             with patch.object(windows_terms, "_ask", return_value=True):

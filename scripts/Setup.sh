@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 if [ ! -x .venv/bin/python ]; then
     if [ -e .venv ]; then
         echo 'Use a separate DeepYomi source folder for each OS (.venv already exists).' >&2
@@ -19,5 +19,5 @@ if [ ! -x .venv/bin/python ]; then
     fi
     "$python" -m venv .venv || { echo 'Install Python with venv support (e.g. python3-venv).' >&2; exit 1; }
 fi
-.venv/bin/python -m pip install --disable-pip-version-check -r requirements.txt
-echo 'Ready. Run ./DeepYomi.command'
+.venv/bin/python -m pip install --disable-pip-version-check -r app/requirements.txt
+echo 'Ready. Run ./scripts/DeepYomi.command'

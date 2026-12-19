@@ -22,7 +22,8 @@ from PIL import Image
 from pypdf import PdfReader
 
 
-_APP = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
+_APP = (Path(sys.executable).resolve().parent if getattr(sys, "frozen", False)
+        else Path(__file__).resolve().parents[1])
 _SCHEMA = "ReadingLab/1"
 _ID = r"[0-9a-f]{32}"
 _IMAGE = r"\.(?:png|jpg|webp)"

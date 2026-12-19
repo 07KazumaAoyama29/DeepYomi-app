@@ -12,7 +12,9 @@ import tarfile
 import tempfile
 
 
-ROOT = Path(__file__).resolve().parent
+SCRIPTS = Path(__file__).resolve().parent
+ROOT = SCRIPTS.parent
+APP = ROOT / "app"
 ASSETS = ("app.js", "index.html", "katex.js", "marked.js", "notes.js", "preview.css",
           "preview.js", "providers.js", "reflection.js", "render.css", "render.js", "style.css")
 RESOURCES = ("AGENTS.md", "skills/別の視点/SKILL.md", *("static/" + f for f in ASSETS))
@@ -24,8 +26,8 @@ SYSTEM_LIBRARIES = frozenset({
 
 def notices(folder):
     """Copy packaged dependency notices from the dedicated build environment."""
-    for file in ("LICENSE", "THIRD_PARTY.md"):
-        shutil.copyfile(ROOT / file, folder / file)
+    for source in (ROOT / "LICENSE", ROOT / "notices/THIRD_PARTY.md"):
+        shutil.copyfile(source, folder / source.name)
     destination = folder / "licenses"
     destination.mkdir()
     packages = [f"Python {platform.python_version()}"]
@@ -63,9 +65,10 @@ def notices(folder):
 
 def package_documents(folder, windows):
     """Use the same starter files for new builds and tested bundles."""
-    for file in ("VERSION", "START.md", "examples/walk.md"):
-        (folder / file).parent.mkdir(exist_ok=True)
-        shutil.copyfile(ROOT / file, folder / file)
+    for source in (APP / "VERSION", ROOT / "docs/START.md"):
+        shutil.copyfile(source, folder / source.name)
+    (folder / "examples").mkdir(exist_ok=True)
+    shutil.copyfile(ROOT / "examples/walk.md", folder / "examples/walk.md")
     if windows:
         packages = (folder / "licenses" / "build-packages.txt").read_text(encoding="utf-8")
         expected = {"python 3.12.5", "cryptography 51.0.1", "rpds-py 2026.9.1"}
@@ -205,13 +208,13 @@ def main():
         if system == "Linux":
             command.extend(["--exclude-module", "readline"])
         for resource in RESOURCES:
-            command.extend(["--add-data", f"{ROOT / resource}:{Path(resource).parent.as_posix()}"])
+            command.extend(["--add-data", f"{APP / resource}:{Path(resource).parent.as_posix()}"])
         if system == "macOS":
             command = [sys.executable, "-m", "PyInstaller", "--log-level", "WARN",
                        "--distpath", str(base / "dist"), "--workpath", str(base / "work"),
-                       str(ROOT / "macos.spec")]
+                       str(SCRIPTS / "macos.spec")]
         else:
-            command.append(str(ROOT / "server.py"))
+            command.append(str(APP / "server.py"))
         subprocess.run(command, check=True, cwd=ROOT)
         app = base / "dist" / "DeepYomi"
         if windows:
@@ -222,7 +225,7 @@ def main():
         if system == "Linux":
             app, external = linux_tree(app, base / "package" / "DeepYomi")
             launcher = app / "DeepYomi.command"
-            shutil.copyfile(ROOT / launcher.name, launcher)
+            shutil.copyfile(SCRIPTS / launcher.name, launcher)
             launcher.chmod(0o755)
         elif system == "macOS":
             app = base / "package" / "DeepYomi"

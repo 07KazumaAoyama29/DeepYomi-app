@@ -1,6 +1,6 @@
 // Run with Node 22+. Verify the generated elements without a browser or network.
 import assert from 'node:assert/strict'
-import { renderAnswer } from '../static/render.js'
+import { renderAnswer } from '../app/static/render.js'
 
 class TestNode {
   constructor(tag) {

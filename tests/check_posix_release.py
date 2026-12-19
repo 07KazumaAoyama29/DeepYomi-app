@@ -105,7 +105,7 @@ def check_linux_notices(app, preview=False):
     if not libraries:
         raise ValueError("Empty Linux library inventory")
     if preview:
-        sys.path.insert(0, str(ROOT))
+        sys.path.insert(0, str(ROOT / "scripts"))
         from build_release import SYSTEM_LIBRARIES
         system = (folder / "system.tsv").read_text(encoding="utf-8").splitlines()[1:]
         if not system or SYSTEM_LIBRARIES.intersection(libraries):
@@ -131,7 +131,7 @@ def check_linux_notices(app, preview=False):
 
 def browser_check(port, home, data, book_id):
     # All fixtures and the server profile belong to this smoke test.
-    sys.path.insert(0, str(ROOT))
+    sys.path.insert(0, str(ROOT / "app"))
     from test_storage import pdf, picture
     fixtures = []
     for item in (pdf(), picture("PNG")):
@@ -219,8 +219,15 @@ def check(archive, browser=False, preview=False):
         for link in app.rglob("*"):
             if link.is_symlink() and not link.resolve(strict=True).is_relative_to(app):
                 raise ValueError(f"External link: {link.name}")
-        for name in ("VERSION", "LICENSE", "START.md", "THIRD_PARTY.md", "examples/walk.md"):
-            if (app / name).read_bytes() != (ROOT / name).read_bytes():
+        documents = {
+            "VERSION": "app/VERSION",
+            "LICENSE": "LICENSE",
+            "START.md": "docs/START.md",
+            "THIRD_PARTY.md": "notices/THIRD_PARTY.md",
+            "examples/walk.md": "examples/walk.md",
+        }
+        for name, source in documents.items():
+            if (app / name).read_bytes() != (ROOT / source).read_bytes():
                 raise ValueError(f"Wrong or outdated file: {name}")
         for name in ("licenses/Python.txt", "licenses/build-packages.txt"):
             if not (app / name).stat().st_size:
@@ -233,7 +240,7 @@ def check(archive, browser=False, preview=False):
             for name in ("DeepYomi", "DeepYomi.command"):
                 if not os.access(app / name, os.X_OK):
                     raise ValueError(f"Not executable: {name}")
-            if (app / "DeepYomi.command").read_bytes() != (ROOT / "DeepYomi.command").read_bytes():
+            if (app / "DeepYomi.command").read_bytes() != (ROOT / "scripts/DeepYomi.command").read_bytes():
                 raise ValueError("Wrong Linux launcher")
             with (app / "DeepYomi").open("rb") as stream:
                 header = stream.read(20)

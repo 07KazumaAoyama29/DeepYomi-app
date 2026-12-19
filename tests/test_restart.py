@@ -42,7 +42,7 @@ class Restart(unittest.TestCase):
             for phase in ("write","resume"):
                 p = subprocess.run([sys.executable, __file__, d, phase], capture_output=True,
                                    cwd=Path(__file__).resolve().parents[1],
-                                   env=dict(os.environ,PYTHONPATH=str(Path(__file__).resolve().parents[1])),
+                                   env=dict(os.environ,PYTHONPATH=str(Path(__file__).resolve().parents[1] / "app")),
                                    timeout=15)
                 self.assertEqual(p.returncode,0,p.stderr)
             output,memo,a,b,resumed = json.loads(p.stdout)

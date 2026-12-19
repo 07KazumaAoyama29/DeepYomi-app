@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {noteBlocks,setupPreview} from '../static/preview.js'
+import {noteBlocks,setupPreview} from '../app/static/preview.js'
 
 const topic = {id:'a',title:'疑問',messages:[
   {id:'1',role:'user',text:'質問\nの続き'},

@@ -8,6 +8,9 @@ from unittest.mock import patch
 import build_release
 
 
+ROOT = Path(__file__).resolve().parents[1]
+
+
 class ReleaseNoticesTest(unittest.TestCase):
     def test_only_identical_distro_libraries_become_external(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -113,11 +116,12 @@ class ReleaseNoticesTest(unittest.TestCase):
             versions = licenses / "build-packages.txt"
             versions.write_text("Python 3.12.5\ncryptography 51.0.1\nrpds-py 2026.9.1\n")
             build_release.package_documents(app, True)
-            for file in ("VERSION", "START.md", "examples/walk.md"):
-                self.assertEqual((app / file).read_bytes(), (build_release.ROOT / file).read_bytes())
+            for file, source in (("VERSION", "app/VERSION"), ("START.md", "docs/START.md"),
+                                 ("examples/walk.md", "examples/walk.md")):
+                self.assertEqual((app / file).read_bytes(), (ROOT / source).read_bytes())
             for file in ("CPython-3.12.5.txt", "Windows-Rust.txt"):
                 self.assertEqual((licenses / file).read_bytes(),
-                                 (build_release.ROOT / "notices" / file).read_bytes())
+                                 (ROOT / "notices" / file).read_bytes())
             versions.write_text("Python 3.13.0\n")
             with patch("build_release.sys.stderr") as warnings:
                 build_release.package_documents(app, True)
@@ -145,8 +149,8 @@ class ReleaseNoticesTest(unittest.TestCase):
                     patch("sys.prefix", str(env)), patch("sys.base_prefix", str(base)):
                 build_release.notices(app)
 
-            for name in ("LICENSE", "THIRD_PARTY.md"):
-                self.assertEqual((app / name).read_bytes(), (build_release.ROOT / name).read_bytes())
+            for name, source in (("LICENSE", "LICENSE"), ("THIRD_PARTY.md", "notices/THIRD_PARTY.md")):
+                self.assertEqual((app / name).read_bytes(), (ROOT / source).read_bytes())
             notices = app / "licenses"
             self.assertEqual((notices / "Python.txt").read_text(), "Python license")
             self.assertIn("a 1.2", (notices / "build-packages.txt").read_text().splitlines())

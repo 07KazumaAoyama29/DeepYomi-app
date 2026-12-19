@@ -11,7 +11,7 @@ CHECK = "DeepYomi-Check.html"
 
 
 def check(folder):
-    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    version = (ROOT / "app/VERSION").read_text(encoding="utf-8").strip()
     names = {ZIP, ZIP + ".sha256", CHECK}
     if {file.name for file in folder.iterdir()} != names:
         raise ValueError("Expected only the Windows ZIP, its .sha256 file and the offline checker")

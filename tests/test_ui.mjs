@@ -1,7 +1,7 @@
 // Offline component test, no browser, network or clipboard access.
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
-import {insertHeading,dialogueLog,relocate,locationOf} from '../static/notes.js'
+import {insertHeading,dialogueLog,relocate,locationOf} from '../app/static/notes.js'
 class Element {
   constructor(tag) {
     Object.assign(this, {tag, children:[], classList:{toggle(){},add(){}}, dataset:{}, style:{},
@@ -19,7 +19,7 @@ class Element {
   close() { this.open=false }
   focus(){}
 }
-const html = readFileSync(new URL('../static/index.html',import.meta.url),'utf8')
+const html = readFileSync(new URL('../app/static/index.html',import.meta.url),'utf8')
 const ids = [...html.matchAll(/<([a-z0-9]+)[^>]*\bid="([^"]+)"/g)]
 const elements = Object.fromEntries(ids.map(([,tag,id]) => [id,Object.assign(new Element(tag),{id})]))
 assert.equal(ids.length,Object.keys(elements).length)
@@ -100,7 +100,7 @@ global.fetch=async (url,init)=>{
 }
 elements.home.dataset.go='library'
 elements.split.style.setProperty=function(k,v){this[k]=v}
-await import('../static/app.js')
+await import('../app/static/app.js')
 await tick()
 const {shelf,history,cards,filters,msg,writing,notesTab,memo,outputTab,back,jump,save,send,actions,restore}=elements
 assert.equal(elements.genAmount.value,'10')

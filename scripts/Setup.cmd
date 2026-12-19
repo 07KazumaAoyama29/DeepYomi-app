@@ -1,6 +1,6 @@
 @echo off
 setlocal
-cd /d "%~dp0"
+cd /d "%~dp0.." || exit /b 1
 if exist ".venv\Scripts\python.exe" goto install
 set "RUNTIME=%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"
 if not exist "%RUNTIME%" goto create
@@ -19,7 +19,7 @@ if errorlevel 1 (
 python -m venv .venv
 if errorlevel 1 exit /b 1
 :install
-".venv\Scripts\python.exe" -m pip install -r requirements.txt
+".venv\Scripts\python.exe" -m pip install -r app\requirements.txt
 if errorlevel 1 exit /b 1
 :ready
-echo Ready. Run DeepYomi.cmd and select an AI connection in settings.
+echo Ready. Run scripts\DeepYomi.cmd and select an AI connection in settings.

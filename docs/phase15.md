@@ -24,9 +24,9 @@ python3 tests/check_public.py --linux-preview "$archive" "python-3.12.16-linux-2
 
 ## Mac の検証用アプリ
 
-Apple Silicon と Intel で別々に `sh ./Build.command` を実行します。Mac のビルド環境にだけ PyObjC を追加します。ソースからの起動には従来どおり `DeepYomi.command` を使えます。
+Apple Silicon と Intel で別々に `sh ./scripts/Build.command` を実行します。Mac のビルド環境にだけ PyObjC を追加します。ソースからの起動には従来どおり `scripts/DeepYomi.command` を使えます。
 
-- [macos.spec](../macos.spec) で既存のキャラクターをアイコンにした `DeepYomi.app` を生成します。アプリの識別子の候補は `com.akamafu.DeepYomi` です。Developer ID で署名する前に、利用する開発者アカウントでこの識別子を確認してください。
+- [macos.spec](../scripts/macos.spec) で既存のキャラクターをアイコンにした `DeepYomi.app` を生成します。アプリの識別子の候補は `com.akamafu.DeepYomi` です。Developer ID で署名する前に、利用する開発者アカウントでこの識別子を確認してください。
 - `--preview --browser` の検査では、展開したアプリの構成、アイコン、版、CPU、署名の整合性と、AppKit の起動・終了、終了後のポート閉鎖を確認します。テスト専用のポートと一時設定を使用し、ブラウザ操作は別に検証します。
 - Finder で開いたときに既定ブラウザが起動すること、Dock または ⌘O で再表示できること、⌘Q で終了して再起動できることを手動でも確かめます。既にポートが使われている場合は別のサービスを開かず警告を出します。
 - 署名はビルドツールが行うアドホック署名です。一般配布前に [Developer ID と公証の手順](phase14-macos-linux.md#mac-の一般配布を判断する前に) に沿って配布形式を確定し、ダウンロードした最終ファイルで確認します。証明書や認証情報は検証用ジョブに渡しません。

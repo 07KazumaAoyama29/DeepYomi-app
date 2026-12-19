@@ -156,7 +156,7 @@ def check(archives=False, linux_preview=None):
                         inspect(path.name, member.filename, archive.read(member))
             else:
                 with tarfile.open(path, "r:gz") as archive:
-                    if linux_preview and archive.extractfile("DeepYomi/VERSION").read() != (ROOT / "VERSION").read_bytes():
+                    if linux_preview and archive.extractfile("DeepYomi/VERSION").read() != (ROOT / "app/VERSION").read_bytes():
                         raise ValueError("Candidate version mismatch")
                     for member in archive:
                         data = archive.extractfile(member).read() if member.isfile() else member.linkname.encode()

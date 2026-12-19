@@ -4,7 +4,7 @@
 
 ![読書メモから議題を選び、対話しながら自分で考察を書く流れ](DeepYomi-flow.png)
 
-[要件定義書](../REQUIREMENTS.md) · [変更履歴](../CHANGELOG.md) · [既知の問題と改善候補](roadmap.md) · [設計メモ](product-notes.md) · [紹介画像](DeepYomi-intro.png)
+[要件定義書](REQUIREMENTS.md) · [変更履歴](../CHANGELOG.md) · [既知の問題と改善候補](roadmap.md) · [設計メモ](product-notes.md) · [紹介画像](DeepYomi-intro.png)
 
 ## 読書の流れ
 
@@ -22,11 +22,11 @@
 
 Windows では先行公開前に [ChatGPT 公式 OAuth で読書から振り返りまで](phase6-windows.md)、[長文・PDF・画像・検索](phase8-windows.md)、[別の PC での初回起動と Codex CLI の対話](phase11-windows.md) を確認しました。API キーでの実通信は未確認です。[現在の Windows 先行版](https://github.com/07KazumaAoyama29/DeepYomi-app/releases/tag/v0.2.0-preview.2) は未署名です。
 
-Windows 同梱版を使う前に [Windows 版の追加条件と起動手順](../START.md) を確認してください。追加条件の対象は Python に含まれる Microsoft のコードです。初回起動時は同意する場合に「はい」を選びます。「いいえ」を選ぶと終了します。
+Windows 同梱版を使う前に [Windows 版の追加条件と起動手順](START.md) を確認してください。追加条件の対象は Python に含まれる Microsoft のコードです。初回起動時は同意する場合に「はい」を選びます。「いいえ」を選ぶと終了します。
 
 ### Python 同梱版を使う場合
 
-Windows 先行版は、まず [ZIP の確認](windows-preview.md#zip-の確認) に従って照合してください。アーカイブをフォルダごと展開します。実行ファイルと `_internal` は一緒に置いてください。Python・Node.js のインストールは不要です。同梱の [START.md](../START.md) も参照してください。
+Windows 先行版は、まず [ZIP の確認](windows-preview.md#zip-の確認) に従って照合してください。アーカイブをフォルダごと展開します。実行ファイルと `_internal` は一緒に置いてください。Python・Node.js のインストールは不要です。同梱の [START.md](START.md) も参照してください。
 
 | OS | 起動方法 |
 |---|---|
@@ -36,18 +36,18 @@ Windows 先行版は、まず [ZIP の確認](windows-preview.md#zip-の確認) 
 
 ### ソース版を使う場合
 
-Python 3.12 以上（推奨 3.12）、venv、pip、初回のネット接続が必要です。初回の起動で依存パッケージを確認し、必要な場合はローカルの `.venv` にインストールします。仮想環境を OS 間でコピーしないでください。
+Python 3.12 以上（推奨 3.12）、venv、pip、初回のネット接続が必要です。初回の起動で依存パッケージを確認し、必要な場合はローカルの `.venv` にインストールします。仮想環境を OS 間でコピーしないでください。以下のソース版のコマンドはリポジトリのルートから実行します。
 
 | OS | 起動 | 依存パッケージを更新するとき |
 |---|---|---|
-| Windows | `DeepYomi.cmd` を開く | `.\Setup.cmd` |
-| macOS | `DeepYomi.command` を開くか、ターミナルで `sh ./DeepYomi.command` | `sh ./Setup.sh` |
-| Linux | 端末で `sh ./DeepYomi.command` | `sh ./Setup.sh` |
+| Windows | `scripts/DeepYomi.cmd` を開く | `.\scripts\Setup.cmd` |
+| macOS | `scripts/DeepYomi.command` を開くか、ターミナルで `sh ./scripts/DeepYomi.command` | `sh ./scripts/Setup.sh` |
+| Linux | 端末で `sh ./scripts/DeepYomi.command` | `sh ./scripts/Setup.sh` |
 
 - Windows は既存の `.venv`、必要なライブラリが揃った Codex 同梱 Python、PATH 上の Python を利用できます。
 - macOS は [Python 公式配布版](https://www.python.org/downloads/macos/) などを利用できます。Linux ではディストリビューションによって venv の追加導入が必要です（Ubuntu では python3-venv）。ブラウザ自動起動にはデスクトップ環境と xdg-open などが必要です。
 - AI 機能は任意です。Codex CLI を使用する場合だけ、別途その OS の CLI を用意し、本人のアカウントでログインしてください。PATH で見つからない場合は `DEEPYOMI_CODEX` に実行ファイルの絶対パスを指定できます。
-- Codex CLI では CODEX_HOME（既定はホーム直下の .codex）の AGENTS.override.md と AGENTS.md のうち最初に見つかった空でないファイルを[アプリの対話方針](../AGENTS.md)と合わせて送ります。秘密情報は書かないでください。
+- Codex CLI では CODEX_HOME（既定はホーム直下の .codex）の AGENTS.override.md と AGENTS.md のうち最初に見つかった空でないファイルを[アプリの対話方針](../app/AGENTS.md)と合わせて送ります。秘密情報は書かないでください。
 
 ## 起動と終了
 
@@ -95,14 +95,14 @@ Python 3.12 以上（推奨 3.12）、venv、pip、初回のネット接続が�
 
 ### Codex CLI の初回確認
 
-以下は Windows ソース版の例です。起動コマンド部分は Windows 同梱版なら `.\DeepYomi.exe`、Mac・Linux ソース版なら `sh ./DeepYomi.command`、Mac・Linux 同梱版なら `./DeepYomi` に読み替えてください。
+以下は Windows ソース版の例です。起動コマンド部分は Windows 同梱版なら `.\DeepYomi.exe`、Mac・Linux ソース版なら `sh ./scripts/DeepYomi.command`、Mac・Linux 同梱版なら `./DeepYomi` に読み替えてください。
 
-基本チャットを使うには右上の「保存先・AI設定」から「AIチャットの接続を確認」を押します。ダミーでの隔離確認とセッション作成・再開に成功したら「ライブラリ」を開き、既存議題のモデルと Thinking を選びます。保存先の再指定は不要です。同じ基本確認を PowerShell で行う場合は `.\DeepYomi.cmd chat` を実行後に再起動します。画像や検索まで含む全体の検証は以下の手順です。
+基本チャットを使うには右上の「保存先・AI設定」から「AIチャットの接続を確認」を押します。ダミーでの隔離確認とセッション作成・再開に成功したら「ライブラリ」を開き、既存議題のモデルと Thinking を選びます。保存先の再指定は不要です。同じ基本確認を PowerShell で行う場合は `.\scripts\DeepYomi.cmd chat` を実行後に再起動します。画像や検索まで含む全体の検証は以下の手順です。
 
 アプリを終了して、同じフォルダで次を実行します。管理者権限、再ログイン、API キーの設定は不要です。
 
 ```powershell
-.\DeepYomi.cmd verify
+.\scripts\DeepYomi.cmd verify
 ```
 
 - 既存の ChatGPT 認証で Codex CLI を使います。確認にはダミー資料だけを使います。接続できる環境では複数回のモデル利用と公開情報の検索を伴い、既存の利用枠を消費します。Codex 側にテストセッションが残ることがあります。
@@ -147,7 +147,7 @@ Python 3.12 以上（推奨 3.12）、venv、pip、初回のネット接続が�
 
 - 歯車 →「読書用カスタム指示」に対話の希望を書き、「保存して閉じる」を押します。空欄で保存すると解除できます。設定フォルダの `chat-instructions.json` に保存され、全資料・全接続先で共通です。対話のたびに再試行を含めて最新の指示を選択中の AI へ送ります。秘密情報を含めないでください。議題生成・採点・関連判定・振り返りには付けません。以前送った指示が Codex のセッションに残る場合は「新規セッションで続ける」を選んでください。
 - 発言欄の下の「Skill なし」から、今回使う対話手順を一つ選べます。例えば「DeepYomi / 別の視点」は自分の仮説を反例から検討します。送信後に選択が解除され、再試行時は元の選択を使います。
-- 共通手順はアプリの `skills/<名前>/SKILL.md` に置きます。個人の Codex ホームの skills と ~/.agents/skills、ソース版ではプロジェクトと親フォルダの .agents/skills 直下も候補です。追加後はライブラリに戻ってください。選んだ UTF-8 の指示文（64 KiBまで）をクラウドに送信します。信頼できるファイルだけを選んでください。CLI のネイティブ Skill 実行ではなく、スクリプト、別ファイル、外部ツールは利用しません。
+- 共通手順はソース版の `app/skills/<名前>/SKILL.md` に置きます。個人の Codex ホームの skills と ~/.agents/skills、ソース版ではプロジェクトと親フォルダの .agents/skills 直下も候補です。追加後はライブラリに戻ってください。選んだ UTF-8 の指示文（64 KiBまで）をクラウドに送信します。信頼できるファイルだけを選んでください。CLI のネイティブ Skill 実行ではなく、スクリプト、別ファイル、外部ツールは利用しません。
 
 - 考察は自分で書くための欄です。議題で最初の発言を送ったときや状態を「議論中」にしたときに、議題の見出しだけを自動で追加します。以前の引用や考察はそのままです。
 - 右側の「対話ログ」は、同じ資料の全議題の保存済み会話を読み取り専用で表示します。非表示の議題も含みます。考察・対話ログ・読書メモにフォーカスして Ctrl＋F で検索、Enter / Shift＋Enter で次と前、Esc で終了できます。
@@ -190,8 +190,8 @@ Python 3.12 以上（推奨 3.12）、venv、pip、初回のネット接続が�
 
 DeepYomi 本体には [MIT ライセンス](../LICENSE) を適用します。第三者のソフトウェア、各 AI サービスの利用条件は個別に確認してください。[公開前の確認記録](phase7-review.md) に残作業と再点検の手順をまとめています。
 
-Python 標準 HTTP サーバーとブラウザの ES モジュールを使用しています。回答表示は Marked と KaTeX。ブラウザ側はビルド不要です。[同梱ライブラリ](../THIRD_PARTY.md) と [依存パッケージ](../requirements.txt) を参照してください。
+Python 標準 HTTP サーバーとブラウザの ES モジュールを使用しています。回答表示は Marked と KaTeX。ブラウザ側はビルド不要です。[同梱ライブラリ](../notices/THIRD_PARTY.md) と [依存パッケージ](../app/requirements.txt) を参照してください。
 
-- テストはソース版で Node.js 22 以上を用意し、Windows は `.\DeepYomi.cmd test`、Mac・Linux は `sh ./DeepYomi.command test` を実行します。一時フォルダと模擬通信を使用します。
+- テストはソース版で Node.js 22 以上を用意し、Windows は `.\scripts\DeepYomi.cmd test`、Mac・Linux は `sh ./scripts/DeepYomi.command test` を実行します。一時フォルダと模擬通信を使用します。
 - 簡易確認はソース版・同梱版の起動コマンドに `--self-test` を付けます。外部 AI には接続せず、画面資材・ライブラリ・一時資料の保存と復元を確認します。
 - 同梱版を作る場合は [ビルド手順と実機確認項目](build.md) を参照してください。

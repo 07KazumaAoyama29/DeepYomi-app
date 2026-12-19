@@ -17,7 +17,7 @@ DeepYomi 本体のライセンスは同じフォルダの `LICENSE` に記載し
 
 ## KaTeX 0.18.10
 
-`static/katex.js` は端末の VS Code の mermaid-markdown-features に含まれる KaTeX の ES モジュールです。未使用のバンドラ補助モジュールの import を除いて同梱しています。ライセンス表記は VS Code の ThirdPartyNotices.txt の KaTeX 項目に基づきます。
+ソース版の `app/static/katex.js` は端末の VS Code の mermaid-markdown-features に含まれる KaTeX の ES モジュールです。未使用のバンドラ補助モジュールの import を除いて同梱しています。ライセンス表記は VS Code の ThirdPartyNotices.txt の KaTeX 項目に基づきます。
 
 ```text
 https://katex.org/
@@ -63,7 +63,7 @@ SOFTWARE.
 
 ## Marked 17.0.5
 
-`static/marked.js` は端末の marked パッケージの ESM ビルドです。ソースマップ参照を除いて同梱しています。
+ソース版の `app/static/marked.js` は端末の marked パッケージの ESM ビルドです。ソースマップ参照を除いて同梱しています。
 
 ```text
 # License information

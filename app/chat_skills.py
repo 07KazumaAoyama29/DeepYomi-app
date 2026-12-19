@@ -6,13 +6,14 @@ import sys
 
 def roots():
     home = Path.home()
-    project = Path(__file__).resolve().parent
+    resources = Path(__file__).resolve().parent
     locations = {
-        "DeepYomi": project / "skills",
+        "DeepYomi": resources / "skills",
         "Codex": Path(os.environ.get("CODEX_HOME", home / ".codex")) / "skills",
         "Personal": home / ".agents/skills",
     }
     if not getattr(sys, "frozen", False):
+        project = resources.parent
         locations.update(Project=project / ".agents/skills", Workspace=project.parent / ".agents/skills")
     return locations
 

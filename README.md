@@ -36,7 +36,7 @@ DeepYomi は、本や記事を読んで生まれた問いを AI と掘り下げ�
 
 **[Windows 先行版 v0.2.0-preview.2 をダウンロード](https://github.com/07KazumaAoyama29/DeepYomi-app/releases/tag/v0.2.0-preview.2)**（Windows x64）
 
-未署名のため警告が表示されたり、起動が制限されたりする場合があります。配布元を確認できない場合は実行せず、保護機能は無効にしないでください。ダウンロード前に [Windows 版の追加条件と起動手順](START.md) を確認し、条件に同意する場合のみご利用ください。
+未署名のため警告が表示されたり、起動が制限されたりする場合があります。配布元を確認できない場合は実行せず、保護機能は無効にしないでください。ダウンロード前に [Windows 版の追加条件と起動手順](docs/START.md) を確認し、条件に同意する場合のみご利用ください。
 
 1. 先行版の ZIP と `DeepYomi-Check.html` を保存します。HTML をブラウザで開き、「ZIP を選ぶ」で配布用 ZIP を指定します。**「一致しました」と表示されたら**、ZIP をすべて展開し、`DeepYomi.exe` を開きます。Python や Node.js のインストールは不要です。
 2. 初回は同梱の Microsoft のコードに関する条件を確認し、同意する場合は「はい」を選びます。「いいえ」を選ぶとアプリは終了します。ブラウザが開いたら、アプリの外に用意した保存先フォルダを指定します。起動時の端末は開いたままにします。
@@ -71,9 +71,9 @@ DeepYomi は、本や記事を読んで生まれた問いを AI と掘り下げ�
 
 ## プロジェクト情報
 
-[変更履歴](CHANGELOG.md) · [設計メモ](docs/product-notes.md) · [仕様](REQUIREMENTS.md) · [既知の問題と改善候補](docs/roadmap.md) · [テスト](docs/guide.md#開発と検証) · [ビルド](docs/build.md)
+[変更履歴](CHANGELOG.md) · [設計メモ](docs/product-notes.md) · [仕様](docs/REQUIREMENTS.md) · [既知の問題と改善候補](docs/roadmap.md) · [テスト](docs/guide.md#開発と検証) · [ビルド](docs/build.md)
 
-DeepYomi 本体、[キャラクター](docs/DeepYomi-mascot.png)、[紹介イラスト](docs/DeepYomi-intro.png)、[読書の流れのイラスト](docs/DeepYomi-flow.png) は [MIT ライセンス](LICENSE) です。[同梱ライブラリ](THIRD_PARTY.md) と各 AI サービスにはそれぞれの利用条件があります。
+DeepYomi 本体、[キャラクター](docs/DeepYomi-mascot.png)、[紹介イラスト](docs/DeepYomi-intro.png)、[読書の流れのイラスト](docs/DeepYomi-flow.png) は [MIT ライセンス](LICENSE) です。[同梱ライブラリ](notices/THIRD_PARTY.md) と各 AI サービスにはそれぞれの利用条件があります。
 
 **Acknowledgement**\
 This material was reviewed and refined with the assistance of ChatGPT and Codex (OpenAI).

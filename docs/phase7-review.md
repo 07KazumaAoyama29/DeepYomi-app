@@ -34,13 +34,13 @@
 
 ## 同梱物と検査方法
 
-- [第三者表記](../THIRD_PARTY.md) とは別に、同梱版の `licenses/` に Python とパッケージの表記を収録する。同名のライセンスがある場合はディレクトリを分けて残す。ビルド環境の一覧は、ネイティブライブラリを含む完全な部品表ではない。
+- [第三者表記](../notices/THIRD_PARTY.md) とは別に、同梱版の `licenses/` に Python とパッケージの表記を収録する。同名のライセンスがある場合はディレクトリを分けて残す。ビルド環境の一覧は、ネイティブライブラリを含む完全な部品表ではない。
 - Windows 10・11 で OS が提供する [Universal CRT](https://learn.microsoft.com/en-us/cpp/windows/universal-crt-deployment?view=msvc-170) の重複分は ZIP から除外。Python に付属する VCRUNTIME140 と VCRUNTIME140_1 は収録。配布時は `licenses/Python.txt` の Windows 固有の追加条件と [Microsoft の再配布条件](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files?view=msvc-170) を照合する。Linux は [GNU Readline の配布条件](https://tiswww.case.edu/php/chet/readline/rltop.html) も参照。
 - Windows の自動試験は Python 102 件中100件成功・2件スキップ、画面関連3組成功。Windows 同梱版のオフライン自己テストと ZIP の整合性検査に成功。PyInstaller は pycparser の lextab・yacctab に警告を出した。今回の自己テストでは失敗していない。外部サービスへの実接続は [Phase 6](phase6-windows.md) の範囲で、再ビルド後の実接続は次の確認項目。
 - 公開前はリポジトリのルートで次を実行する。結果の候補は内容を外部に貼り付けず、出典を個別に確認する。
 
 ```powershell
-.\DeepYomi.cmd test
+.\scripts\DeepYomi.cmd test
 git status --short
 git diff --check
 python -B tests/check_public.py --archives
