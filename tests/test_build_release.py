@@ -9,6 +9,21 @@ import build_release
 
 
 class ReleaseNoticesTest(unittest.TestCase):
+    def test_only_identical_distro_libraries_become_external(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "original"
+            libs = source / "_internal"
+            libs.mkdir(parents=True)
+            for name in ("libssl.so.3", "libffi.so.8", "libpython3.12.so.1.0", "_cffi_backend.so"):
+                (libs / name).write_bytes(b"test")
+            owner = ("libssl3:amd64\t3\topenssl\t3", Path(tmp))
+            with patch("build_release.debian_owner", side_effect=lambda p: owner if p.name == "libssl.so.3" else None):
+                app, external = build_release.linux_tree(source, Path(tmp) / "app")
+            self.assertEqual(external, {"libssl.so.3": owner[0]})
+            self.assertTrue((libs / "libssl.so.3").exists())
+            self.assertEqual({p.name for p in (app / "_internal").iterdir()},
+                             {"libffi.so.8", "libpython3.12.so.1.0", "_cffi_backend.so"})
+
     def test_intel_source_build_checks_runtime_without_wheel_manifest(self):
         from check_posix_release import check_rust_notices
         with tempfile.TemporaryDirectory() as tmp:

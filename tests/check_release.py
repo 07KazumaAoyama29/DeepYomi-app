@@ -31,6 +31,8 @@ def request(port, action, **data):
 
 def smoke(folder, browser_check=None):
     launcher = {"win32": "DeepYomi.exe", "darwin": "DeepYomi.command"}.get(sys.platform, "DeepYomi")
+    if sys.platform == "darwin" and (folder / "DeepYomi.app").is_dir():
+        launcher = "DeepYomi.app/Contents/MacOS/DeepYomi"
     executable = folder.resolve() / launcher
     with tempfile.TemporaryDirectory(prefix="読書テスト ") as tmp:
         home = Path(tmp)
@@ -39,7 +41,8 @@ def smoke(folder, browser_check=None):
         if os.name == "nt":
             windows = os.environ["SystemRoot"]
             env["PATH"] = os.pathsep.join([os.path.join(windows, "System32"), windows])
-        for key in ("PYTHONPATH","PYTHONHOME","DEEPYOMI_CODEX","OPENAI_API_KEY","ANTHROPIC_API_KEY"):
+        for key in ("PYTHONPATH","PYTHONHOME","DEEPYOMI_CODEX","OPENAI_API_KEY","ANTHROPIC_API_KEY",
+                    "LD_LIBRARY_PATH","LD_PRELOAD","DYLD_LIBRARY_PATH","DYLD_FALLBACK_LIBRARY_PATH"):
             env.pop(key, None)
         result = subprocess.run([str(executable), "--self-test"], env=env, cwd=tmp, check=True, timeout=60,
                                 stdout=subprocess.PIPE, text=True)

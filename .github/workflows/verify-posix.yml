@@ -50,7 +50,7 @@ jobs:
       - name: Verify checksum, extract, launch, restart and edit in a browser
         run: |
           export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
-          .venv/bin/python tests/check_posix_release.py --browser "dist/DeepYomi-${{ matrix.os }}-${{ matrix.cpu }}.tar.gz"
+          .venv/bin/python tests/check_posix_release.py --browser --preview "dist/DeepYomi-${{ matrix.os }}-${{ matrix.cpu }}.tar.gz"
       - name: Run tests with temporary data and simulated providers
         if: success() || failure()
         run: sh ./DeepYomi.command test

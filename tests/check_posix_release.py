@@ -6,11 +6,14 @@ import json
 import os
 from pathlib import Path
 import platform
+import plistlib
 import re
+import socket
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 
 from check_release import request, smoke
 
@@ -18,7 +21,7 @@ from check_release import request, smoke
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def inspect_native_files(app, system, self_test):
+def inspect_native_files(app, system, self_test, preview=False):
     """Report version requirements and embedded crate names without build paths."""
     versions, crates, revisions = set(), set(), set()
     for path in app.rglob("*"):
@@ -35,15 +38,21 @@ def inspect_native_files(app, system, self_test):
             info = subprocess.check_output(["readelf", "--version-info", path], env=dict(os.environ, LC_ALL="C"))
             needs = info.partition(b"Version needs section")[2]
             versions.update(tuple(map(int, v.split(b"."))) for v in re.findall(rb"Name: GLIBC_([0-9.]+)", needs))
+            if preview:
+                # Only run ldd on our own trusted builds. Simulate the bootloader's search path.
+                env = {"LC_ALL": "C", "PATH": "/usr/bin:/bin", "LD_LIBRARY_PATH": str(app / "_internal")}
+                linked = subprocess.check_output(["ldd", path], env=env, stderr=subprocess.STDOUT, text=True)
+                if "not found" in linked or "/hostedtoolcache/" in linked or "/.build-venv/" in linked:
+                    raise ValueError(f"Unresolved or build-only dependency: {path.name}")
     print("Embedded Rust versions for review:", ", ".join(c.decode() for c in sorted(crates)))
     check_rust_notices(app, crates, revisions, self_test)
     if system == "Linux":
         print("Highest GLIBC version in ELF requirements:", ".".join(map(str, max(versions))))
+        if preview and max(versions) > (2, 35):
+            raise ValueError("Build requires a newer glibc than Ubuntu 22.04")
     else:
-        status = subprocess.run(["codesign", "-dv", "--verbose=4", app / "DeepYomi"],
-                                capture_output=True, text=True)
-        if status.returncode:
-            print("No readable signature on macOS launcher")
+        status = subprocess.run(["codesign", "-dv", "--verbose=4", app / "DeepYomi.app"],
+                                capture_output=True, text=True, check=True)
         for line in status.stderr.splitlines():
             if line.startswith(("Signature=", "CodeDirectory ", "Timestamp=")):
                 print("macOS launcher:", line)
@@ -65,7 +74,10 @@ def check_rust_notices(app, crates, revisions, self_test):
             raise ValueError(f"Review {label} OpenSSL runtime and license")
         runtime[label] = match[1]
     # Intel Mac builds from source lack the wheel's OpenSSL manifest.
-    sboms, = (app / "_internal").glob("cryptography-*.dist-info/sboms")
+    internal = app / "_internal"
+    if (app / "DeepYomi.app").is_dir():
+        internal = app / "DeepYomi.app/Contents/Resources"
+    sboms, = internal.glob("cryptography-*.dist-info/sboms")
     for file in ("cryptography-rust.cyclonedx.json", "sbom.json"):
         if (file == "sbom.json" and not (sboms / file).exists()
                 and sys.platform == "darwin" and platform.machine() == "x86_64"):
@@ -85,13 +97,24 @@ def check_rust_notices(app, crates, revisions, self_test):
     print("Rust and OpenSSL notice references checked:", len(expected))
 
 
-def check_linux_notices(app):
+def check_linux_notices(app, preview=False):
     folder = app / "licenses/linux"
     rows = (folder / "libraries.tsv").read_text(encoding="utf-8").splitlines()
     libraries = {p.name: p for p in (app / "_internal").glob("*.so*")
                  if p.is_file() and not p.is_symlink()}
     if not libraries:
         raise ValueError("Empty Linux library inventory")
+    if preview:
+        sys.path.insert(0, str(ROOT))
+        from build_release import SYSTEM_LIBRARIES
+        system = (folder / "system.tsv").read_text(encoding="utf-8").splitlines()[1:]
+        if not system or SYSTEM_LIBRARIES.intersection(libraries):
+            raise ValueError("Check Linux system library separation")
+        for line in system:
+            name, package, version, source, source_version = line.split("\t")
+            if name not in SYSTEM_LIBRARIES or not package or (app / "_internal" / name).exists():
+                raise ValueError("Incorrect Linux system dependency")
+        print("OS libraries supplied by the desktop:", ", ".join(s.split("\t")[0] for s in system))
     for row in rows[1:]:
         name, digest, package, version, source, source_version, notice = row.split("\t")
         library = libraries.pop(name)
@@ -127,7 +150,46 @@ def browser_check(port, home, data, book_id):
     print("Browser, Japanese title rename, PDF extraction, PNG, search and save OK")
 
 
-def check(archive, browser=False):
+def check_mac_app(app, cpu):
+    bundle = app / "DeepYomi.app"
+    exe = bundle / "Contents/MacOS/DeepYomi"
+    info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
+    version = (app / "VERSION").read_text(encoding="utf-8").strip().partition("-preview.")
+    assert info["CFBundleExecutable"] == exe.name and info["CFBundleIdentifier"] == "com.akamafu.DeepYomi"
+    assert info["CFBundleShortVersionString"] == version[0] and info["CFBundleVersion"] == (version[2] or "1")
+    assert (bundle / "Contents/Resources" / info["CFBundleIconFile"]).is_file()
+    archs = subprocess.check_output(["lipo", "-archs", exe], text=True)
+    if cpu not in archs.split():
+        raise ValueError(f"Unexpected Mach-O architecture: {archs}")
+    subprocess.run(["codesign", "--verify", "--deep", "--strict", bundle], check=True)
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    with subprocess.Popen([exe, "--test-app", "--test-port", str(port)], cwd=app.parent,
+                          stdout=subprocess.PIPE, text=True) as process:
+        try:
+            deadline = time.monotonic() + 35
+            connected = False
+            while process.poll() is None and time.monotonic() < deadline:
+                try:
+                    connected = b"DeepYomi" in request(port, "/")
+                    break
+                except ConnectionRefusedError:
+                    time.sleep(.1)
+            stdout, _ = process.communicate(timeout=15)
+            print(stdout, end="")
+            if process.returncode or not connected or "DeepYomi AppKit stopped" not in stdout:
+                raise RuntimeError("AppKit launch or shutdown failed")
+        finally:
+            if process.poll() is None:
+                process.kill()
+    with socket.socket() as probe:
+        if not probe.connect_ex(("127.0.0.1", port)):
+            raise RuntimeError("Local server remained active after AppKit quit")
+    print("Mac app bundle, AppKit lifecycle and local server shutdown OK")
+
+
+def check(archive, browser=False, preview=False):
     system = {"darwin": "macOS", "linux": "Linux"}[sys.platform]
     cpu = platform.machine().lower().replace("aarch64", "arm64")
     if archive.name != f"DeepYomi-{system}-{cpu}.tar.gz":
@@ -153,33 +215,34 @@ def check(archive, browser=False):
         for link in app.rglob("*"):
             if link.is_symlink() and not link.resolve(strict=True).is_relative_to(app):
                 raise ValueError(f"External link: {link.name}")
-        for name in ("VERSION", "LICENSE", "START.md", "THIRD_PARTY.md",
-                     "examples/walk.md", "DeepYomi.command"):
+        for name in ("VERSION", "LICENSE", "START.md", "THIRD_PARTY.md", "examples/walk.md"):
             if (app / name).read_bytes() != (ROOT / name).read_bytes():
                 raise ValueError(f"Wrong or outdated file: {name}")
         for name in ("licenses/Python.txt", "licenses/build-packages.txt"):
             if not (app / name).stat().st_size:
                 raise ValueError(f"Missing notice: {name}")
-        for name in ("DeepYomi", "DeepYomi.command"):
-            if not os.access(app / name, os.X_OK):
-                raise ValueError(f"Not executable: {name}")
+        if preview and not (app / "licenses/CPython.txt").is_file():
+            raise ValueError("Unreviewed CPython version")
         if system == "macOS":
-            archs = subprocess.check_output(["lipo", "-archs", app / "DeepYomi"], text=True)
-            if cpu not in archs.split():
-                raise ValueError(f"Unexpected Mach-O architecture: {archs}")
+            check_mac_app(app, cpu)
         else:
+            for name in ("DeepYomi", "DeepYomi.command"):
+                if not os.access(app / name, os.X_OK):
+                    raise ValueError(f"Not executable: {name}")
+            if (app / "DeepYomi.command").read_bytes() != (ROOT / "DeepYomi.command").read_bytes():
+                raise ValueError("Wrong Linux launcher")
             with (app / "DeepYomi").open("rb") as stream:
                 header = stream.read(20)
             if header[:6] != b"\x7fELF\x02\x01" or int.from_bytes(header[18:20], "little") != {
                     "x86_64": 62, "arm64": 183}[cpu]:
                 raise ValueError("Unexpected ELF architecture")
-        names = sorted({p.name for p in (app / "_internal").rglob("lib*")
+        names = sorted({p.name for p in app.rglob("lib*")
                         if p.is_file() and (".so" in p.name or p.suffix == ".dylib")})
         print("Native libraries for review:", ", ".join(names), flush=True)
         self_test = smoke(app, browser_check if browser else None)
-        inspect_native_files(app, system, self_test)
+        inspect_native_files(app, system, self_test, preview)
         if system == "Linux":
-            check_linux_notices(app)
+            check_linux_notices(app, preview)
         print("Verified:", archive.name, digest)
 
 
@@ -187,5 +250,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--browser", action="store_true")
+    parser.add_argument("--preview", action="store_true", help="Require reviewed Python and Ubuntu 22.04 compatibility")
     args = parser.parse_args()
-    check(args.archive, args.browser)
+    check(args.archive, args.browser, args.preview)

@@ -1,5 +1,6 @@
 """Loopback-only HTTP frontend for a single local user."""
 import argparse
+from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler
 from loopback import ThreadingLoopbackServer
 import json
@@ -7,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 import threading
 import time
 from urllib.parse import urlsplit
@@ -96,11 +98,56 @@ def create_server(lab, port=8766):
     return server
 
 
+def shutdown_lab(lab):
+    lab.shutdown()
+    until = time.monotonic() + 4
+    while lab.jobs and time.monotonic() < until:
+        time.sleep(.1)
+
+
+def is_mac_app():
+    if sys.platform != "darwin" or not getattr(sys, "frozen", False):
+        return False
+    folder = Path(sys.executable).parent
+    return (folder.name == "MacOS" and folder.parent.name == "Contents"
+            and folder.parent.parent.suffix == ".app")
+
+
+def launch_mac_app(home, port, testing):
+    import mac_app
+    message = "起動に失敗しました。DeepYomi を終了してから、もう一度開いてください。"
+    try:
+        # AppKit's terminate: may exit the process without unwinding Python.
+        # The application delegate also closes this stack before terminating.
+        with ExitStack() as stack:
+            if testing:
+                home = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="DeepYomi-app-")))
+            lab = ReadingLab(Store(home / "location.json"))
+            stack.callback(shutdown_lab, lab)
+            try:
+                server = stack.enter_context(create_server(lab, port))
+            except OSError:
+                message = (f"127.0.0.1:{port} を使用できません。すでに起動中の場合は、"
+                           "Dock の DeepYomi アイコンから読書画面を開けます。")
+                raise
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            stack.callback(worker.join)
+            stack.callback(server.shutdown)
+            mac_app.run(f"http://127.0.0.1:{port}/", stack.close, testing)
+    except Exception:
+        if testing:
+            raise
+        mac_app.alert("DeepYomi を起動できません", message)
+        raise SystemExit(1) from None
+
+
 def main():
     parser = argparse.ArgumentParser(description="DeepYomi")
     parser.add_argument("--no-browser", action="store_true", help="ブラウザを自動で開かない")
     parser.add_argument("--self-test", action="store_true", help="外部送信なしで配布物を確認")
     parser.add_argument("--test-port", type=int, help="配布検証専用の別ポートと専用設定で起動")
+    parser.add_argument("--test-app", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("command", nargs="?", choices=["chat", "verify"], help="Codex CLI 接続テスト（利用枠を消費）")
     args = parser.parse_args()
     port, home = 8766, CONFIG_DIR
@@ -109,6 +156,8 @@ def main():
             parser.error("配布検証には通常起動と異なるポート（1024〜65535）を単独で指定してください。")
         port = args.test_port
         home = CONFIG_DIR / f"test-{port}"
+    if args.test_app and (not is_mac_app() or args.test_port is None or args.no_browser):
+        parser.error("--test-app は Mac アプリと --test-port を組み合わせて使用してください。")
     if os.name == "posix":
         os.umask(0o077)
     if getattr(sys, "frozen", False):
@@ -132,6 +181,8 @@ def main():
             sys.exit(str(exc) if type(exc) is ValueError else "Codex CLI の確認に失敗しました。")
         print("確認完了。DeepYomi を再起動してください。")
         return
+    if is_mac_app() and not args.no_browser:
+        return launch_mac_app(home, port, args.test_app)
     lab = ReadingLab(Store(home / "location.json"))
     try:
         server = create_server(lab, port)
@@ -147,10 +198,7 @@ def main():
         except KeyboardInterrupt:
             pass
         finally:
-            lab.shutdown()
-            until = time.monotonic() + 4
-            while lab.jobs and time.monotonic() < until:
-                time.sleep(.1)
+            shutdown_lab(lab)
 
 
 if __name__ == "__main__":

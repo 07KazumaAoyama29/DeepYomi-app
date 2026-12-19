@@ -15,6 +15,11 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 ASSETS = ("app.js", "index.html", "katex.js", "marked.js", "notes.js", "preview.css",
           "preview.js", "providers.js", "reflection.js", "render.css", "render.js", "style.css")
+RESOURCES = ("AGENTS.md", "skills/別の視点/SKILL.md", *("static/" + f for f in ASSETS))
+SYSTEM_LIBRARIES = frozenset({
+    "libbz2.so.1.0", "libcrypto.so.3", "libssl.so.3", "libffi.so.8", "libgcc_s.so.1",
+    "liblzma.so.5", "libstdc++.so.6", "libz.so.1", "libexpat.so.1", "libuuid.so.1",
+})
 
 
 def notices(folder):
@@ -77,6 +82,17 @@ def package_documents(folder, windows):
         (folder / "licenses/POSIX-Rust.txt").write_text(
             "DeepYomi macOS and Linux - additional dependency notices\n" +
             shared + "\n" + extra, encoding="utf-8", newline="\n")
+        version = platform.python_version()
+        if version in ("3.12.10", "3.12.16"):
+            # Compared CPython Doc/license.rst with 3.12.5. Only quotation
+            # marks changed. The 3.12.16 Expat notice also updates its year.
+            text = (ROOT / "notices/CPython-3.12.5.txt").read_text(encoding="utf-8")
+            text = text.replace("3.12.5", version).replace("``AS IS''", '"AS IS"').replace("``Software''", '"Software"')
+            if version == "3.12.16":
+                text = text.replace("2001-2022 Expat maintainers", "2001-2025 Expat maintainers")
+            (folder / "licenses/CPython.txt").write_text(text, encoding="utf-8")
+        else:
+            print("Review CPython third-party credits for this build:", version)
 
 
 def debian_owner(library):
@@ -99,10 +115,28 @@ def debian_owner(library):
     return None
 
 
-def linux_notices(app, common=Path("/usr/share/common-licenses")):
+def linux_tree(app, destination):
+    """Use distro libraries only when the original bytes match the package."""
+    internal = app / "_internal"
+    external = {}
+    for file in sorted(internal.iterdir()):
+        if file.name in SYSTEM_LIBRARIES and not file.is_symlink() and file.is_file():
+            owner = debian_owner(file)
+            if owner:
+                external[file.name] = owner[0]
+    def ignore(path, names):
+        return set(external) if Path(path) == internal else set()
+    tree = shutil.copytree(app, destination, symlinks=True, ignore=ignore)
+    return tree, external
+
+
+def linux_notices(app, common=Path("/usr/share/common-licenses"), *, external=None):
     """Inventory top-level shared objects separately from wheel-private libraries."""
     dest = app / "licenses" / "linux"
     dest.mkdir()
+    system = ["library\tbuild_package\tbuild_version\tsource\tsource_version"]
+    system.extend(f"{name}\t{info}" for name, info in (external or {}).items())
+    (dest / "system.tsv").write_text("\n".join(system) + "\n", encoding="utf-8")
     rows = ["library\tsha256\tpackage\tversion\tsource\tsource_version\tnotice"]
     references = set()
     for library in sorted((app / "_internal").glob("*.so*")):
@@ -119,7 +153,7 @@ def linux_notices(app, common=Path("/usr/share/common-licenses")):
                 shutil.copyfile(copyright_file, dest / notice)
                 references.update(copyright_file.read_text(encoding="utf-8", errors="replace").splitlines())
         elif library.name == sysconfig.get_config_var("INSTSONAME"):
-            python_lib = Path(sysconfig.get_config_var("LIBDIR")) / library.name
+            python_lib = Path(sys.base_prefix) / "lib" / library.name
             if python_lib.is_file() and python_lib.read_bytes() == library.read_bytes():
                 info = f"Python\t{platform.python_version()}\t-\t-"
                 notice = "../Python.txt"
@@ -170,24 +204,36 @@ def main():
         # The app uses the browser for input, not the interactive Python console.
         if system == "Linux":
             command.extend(["--exclude-module", "readline"])
-        for resource in ("AGENTS.md", "skills/別の視点/SKILL.md", *("static/" + f for f in ASSETS)):
+        for resource in RESOURCES:
             command.extend(["--add-data", f"{ROOT / resource}:{Path(resource).parent.as_posix()}"])
-        subprocess.run([*command, str(ROOT / "server.py")], check=True, cwd=ROOT)
+        if system == "macOS":
+            command = [sys.executable, "-m", "PyInstaller", "--log-level", "WARN",
+                       "--distpath", str(base / "dist"), "--workpath", str(base / "work"),
+                       str(ROOT / "macos.spec")]
+        else:
+            command.append(str(ROOT / "server.py"))
+        subprocess.run(command, check=True, cwd=ROOT)
         app = base / "dist" / "DeepYomi"
         if windows:
             # Windows 10/11 use the operating system's Universal CRT. Test the
             # actual distribution tree without the SDK's app-local copies.
             app = shutil.copytree(app, base / "package" / "DeepYomi",
                                   ignore=shutil.ignore_patterns("ucrtbase.dll", "api-ms-win-*.dll"))
-        if not windows:
+        if system == "Linux":
+            app, external = linux_tree(app, base / "package" / "DeepYomi")
             launcher = app / "DeepYomi.command"
             shutil.copyfile(ROOT / launcher.name, launcher)
             launcher.chmod(0o755)
+        elif system == "macOS":
+            app = base / "package" / "DeepYomi"
+            app.mkdir(parents=True)
+            (base / "dist/DeepYomi.app").rename(app / "DeepYomi.app")
         notices(app)
         if system == "Linux":
-            linux_notices(app)
+            linux_notices(app, external=external)
         package_documents(app, windows)
-        exe = app / ("DeepYomi.exe" if windows else "DeepYomi.command")
+        exe = app / {"Windows": "DeepYomi.exe", "Linux": "DeepYomi.command",
+                     "macOS": "DeepYomi.app/Contents/MacOS/DeepYomi"}[system]
         result = subprocess.run([str(exe), "--self-test"], cwd=base, check=True, timeout=60,
                                 stdout=None if windows else subprocess.PIPE, text=True)
         if not windows:
