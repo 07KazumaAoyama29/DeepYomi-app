@@ -21,7 +21,11 @@
 DeepYomi は、そうした問いをめぐって AI と議論を深め、思考の深淵へと進んでいくのを支えるローカルアプリです。<br>
 手元のブラウザで動き、メモや考察はすべて自分のパソコンに保存されます。
 
-![DeepYomiの使い方。01 メモ・資料を入れる、02 論点ごとに分けて議題を選ぶ、03 左でAIと議論しながら右で自分の考察を書く、の3ステップ。](docs/DeepYomi-overview.jpg)
+**17秒で見る DeepYomi｜問いごとにAIと話し、一冊の考察にまとめる**
+
+https://github.com/user-attachments/assets/a168664a-8ab6-4e66-9985-9127f52fa573
+
+[使い方を1枚で見る](docs/DeepYomi-overview.jpg)
 
 ## 主な特長
 
