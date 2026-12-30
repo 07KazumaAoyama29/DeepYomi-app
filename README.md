@@ -38,7 +38,7 @@ https://github.com/user-attachments/assets/a168664a-8ab6-4e66-9985-9127f52fa573
 
 ## 始め方
 
-[Windows・Linux 先行版 v0.2.0-preview.5](CHANGELOG.md) では、AI との対話が途切れても、保存できた途中回答を読み返し、元の問いから再試行できます。すでにお使いの方は [更新前のバックアップと送信範囲の変更](docs/update.md) をご確認ください。
+[Windows・Linux 先行版 v0.2.0-preview.6](https://github.com/07KazumaAoyama29/DeepYomi-app/releases/tag/v0.2.0-preview.6) では、公開記事や PDF の本文を URL から取り込めます。対話の歯車から今回使う本文を選び、「送信内容」で AI に渡す文章を確認できます。[変更履歴](CHANGELOG.md) · [更新前のバックアップと注意点](docs/update.md)
 
 ### Windows
 

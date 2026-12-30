@@ -1,14 +1,14 @@
-# DeepYomi v0.2.0-preview.5｜Linux 先行版の使い方
+# DeepYomi v0.2.0-preview.6｜Linux 先行版の使い方
 
 対象は Ubuntu 22.04 のデスクトップ環境です。Python、Node.js、AI アカウントの準備は不要です。まずは手元でメモを開き、気になったことを議題にしてみてください。
 
 ## 以前の版をお使いの方へ
 
-preview.5 では、AI との対話が途切れたときに発言欄の近くで[再開方法](guide.md#ai-の応答が届かないとき)を確認できます。失敗した発言は自動再送しません。
+preview.6 では、公開記事や PDF の本文を URL から取り込めます。登録した URL は対話に含まれ、取得本文は歯車で選んだ回だけ追加します。「送信内容」で AI に渡す文章を確認できます。[送信範囲と拒否後の保護](privacy.md#対話の前に確認できること)
 
-**更新前に読書記録の控えを作ってください。** preview.4 では「保存先・AI設定」からバックアップ ZIP を作成し、照合の完了を確認します。preview.3 ではアプリを終了してから `DeepYomiData` 全体をコピーします。旧版を終了し、新版は別の空のフォルダに展開してください。以前の資料が開けば復元は不要です。[更新・移行・復旧の手順](update.md)
+**更新前に読書記録の控えを作ってください。** preview.4 以降では「保存先・AI設定」からバックアップ ZIP を作成し、照合の完了を確認します。preview.3 ではアプリを終了してから `DeepYomiData` 全体をコピーします。旧版を終了し、新版は別の空のフォルダに展開してください。以前の資料が開けば復元は不要です。[更新・移行・復旧の手順](update.md)
 
-AI に送る文章の上限を 10 万字から 100 万字に変更しました。以前は省略された履歴や資料も送信される場合があります。[最初の送信前に確認すること](update.md#更新後の初回送信)
+AI に送る文章の上限は preview.5 から 100 万字です。旧版で原因不明だった入力拒否は自動判別できません。心当たりがあれば再送しないでください。[最初の送信前に確認すること](update.md#更新後の初回送信)
 
 ## ダウンロードの前に
 
@@ -19,7 +19,7 @@ AI に送る文章の上限を 10 万字から 100 万字に変更しました�
 
 ### 1. CPU を確認してファイルをダウンロードする
 
-端末で `uname -m` を実行し、[配布ページ（v0.2.0-preview.5）](https://github.com/07KazumaAoyama29/DeepYomi-app/releases/tag/v0.2.0-preview.5) の **Assets** から、結果に合うアーカイブと末尾に `.sha256` が付いたファイルの **2 つ** を同じ場所に保存します（GitHub が自動生成する Source code は開発用です）。
+端末で `uname -m` を実行し、[配布ページ（v0.2.0-preview.6）](https://github.com/07KazumaAoyama29/DeepYomi-app/releases/tag/v0.2.0-preview.6) の **Assets** から、結果に合うアーカイブと末尾に `.sha256` が付いたファイルの **2 つ** を同じ場所に保存します（GitHub が自動生成する Source code は開発用です）。
 
 | `uname -m` の表示 | アーカイブ |
 | --- | --- |
@@ -46,9 +46,9 @@ sha256sum -c DeepYomi-Linux-arm64.tar.gz.sha256
 照合できたら、次の手順で新しいフォルダに展開して起動します。ARM64 はファイル名の `x86_64` を `arm64` に置き換えます。以前の版がある場合は別の空のフォルダ名を使ってください。
 
 ```sh
-mkdir DeepYomi-preview-5 &&
-tar -xzf DeepYomi-Linux-x86_64.tar.gz -C DeepYomi-preview-5 &&
-cd DeepYomi-preview-5/DeepYomi &&
+mkdir DeepYomi-preview-6 &&
+tar -xzf DeepYomi-Linux-x86_64.tar.gz -C DeepYomi-preview-6 &&
+cd DeepYomi-preview-6/DeepYomi &&
 ./DeepYomi
 ```
 
@@ -82,7 +82,7 @@ AI を使う場合は送信内容と利用枠を [利用ガイド](guide.md) で
 ## 動作環境と制限
 
 - Ubuntu のシステムライブラリを利用します。不足している場合は `licenses/linux/system.tsv` と起動時のエラーを確認してください。ダウンロードした個別の共有ライブラリをアプリに追加しないでください。
-- Ubuntu 22.04 の両 CPU で、起動・保存・再起動、画面を表示しないブラウザでの資料名変更・PDF と画像の添付・考察の検索と保存、ZIP の作成・照合・復元を自動検証しました。
+- Ubuntu 22.04 の両 CPU で、起動・保存・再起動、ブラウザでの資料名変更・PDF と画像の添付・模擬サイトからの本文取得・考察の検索と保存、ZIP の作成・照合・復元を自動検証しました。[検証した範囲](phase20-sources.md)
 - 実機でのデスクトップ操作、ほかのディストリビューションでの互換性、既定ブラウザの自動起動、日本語 IME、実際の ChatGPT 認可と保管庫への保存、Codex CLI・OpenAI API・Claude API の実接続は未確認です。
 - 本体は MIT ライセンスです。同梱物の利用条件は `THIRD_PARTY.md` と `licenses/` を参照してください。
 
