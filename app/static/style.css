@@ -232,6 +232,15 @@ article{flex:1;min-width:0;display:flex;flex-direction:column;padding:16px}
 .sr{position:absolute;width:1px!important;height:1px;clip-path:inset(50%);padding:0;margin:0!important}
 dialog{background:var(--panel);width:min(92%,570px);padding:24px;box-shadow:0 20px 100px #0008}
 dialog::backdrop{background:#050607bf}
+#sendReview{width:min(94%,680px)}
+#reviewSummary,#urlChoices,.sentScope{overflow-wrap:anywhere}
+#reviewSummary small,.sentScope small,#urlChoices small{display:block;margin:5px 0}
+#reviewRaw{margin-top:14px}
+#reviewPrompt{margin-top:8px;width:100%;font-size:14px;resize:vertical}
+#urlChoices label{display:block;font-weight:normal;margin:10px 0 0}
+.sentScope{margin-top:10px;font-size:13px}
+.sentScope summary{color:var(--muted)}
+.sentScope blockquote{margin:8px 0;padding:4px 12px;border-left:2px solid var(--accent)}
 dialog h2{margin-top:0}
 #actions{justify-content:flex-end;margin-top:18px}
 #modalBody select{width:100%}
@@ -282,3 +291,9 @@ dialog h2{margin-top:0}
 #related .row{margin-top:8px}
 #reflectionActions{flex-wrap:nowrap;gap:7px}
 #reflectionActions #reflectionGear{flex:none}
+#urlHelp,#sourceStatus:not(:empty){display:block;margin-bottom:12px}
+.sourceEntry{border-left:2px solid var(--line);padding-left:12px;margin-bottom:12px}
+.sourceAddress{overflow-wrap:anywhere;white-space:pre-wrap;unicode-bidi:isolate;direction:ltr}
+.sourceEntry .row .sourceAddress{flex:1 1 200px;color:var(--ink)}
+.sourceEntry>small{display:block;margin-top:6px}
+.sourceEntry details{border:none;padding:0}

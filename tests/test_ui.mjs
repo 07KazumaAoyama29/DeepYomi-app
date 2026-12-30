@@ -721,6 +721,33 @@ assert(planUsage.hidden)
 provider.value='codex'
 await provider.onchange()
 assert.equal(elements.codexSession.hidden,false)
+await failedTurn('invalid_prompt','codex')
+assert.match(recovery().at(-1).textContent,/読書メモ.*対話履歴.*参照資料.*元の添付と参照設定/)
+await failedTurn('policy_blocked','codex')
+assert(!recovery().some(node=>node.tag==='button'))
+assert.match(recovery()[0].textContent,/再送を停止/)
+assert.equal(recovery()[1].href,'https://openai.com/policies/usage-policies/')
+const beforeCheck=global.fetch
+const checkReview={provider:'codex',token:'local',total:90,images:[],counts:{発言:6},
+  documents:[{name:'dummy',size:12}],prompt:'送信文プレビュー'}
+global.fetch=async (url,init)=>url==='/api/previewSend' ? {ok:true,json:async()=>checkReview} :
+  url==='/api/send' ? {ok:true,json:async()=>({reviewRequired:checkReview})} : beforeCheck(url,init)
+const checkPending=elements.previewSend.onclick()
+await tick()
+assert(elements.sendReview.open && elements.confirmReview.hidden)
+assert.equal(elements.reviewPrompt.value,checkReview.prompt)
+elements.cancelReview.onclick()
+await checkPending
+assert.equal(elements.reviewPrompt.value,'')
+const cancelPending=send.onclick()
+await tick()
+assert(elements.sendReview.open && !elements.confirmReview.hidden)
+elements.cancelReview.onclick()
+await assert.rejects(cancelPending,/取りやめ/)
+assert.equal(msg.value,'未送信の下書き')
+global.fetch=beforeCheck
+assert.equal(sent.length,beforeRetry+1)
+assert(!send.disabled)
 await failedTurn('session_missing','codex')
 assert.equal(recovery()[0].textContent,'新規セッションで再試行')
 await recovery()[0].onclick()

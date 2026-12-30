@@ -18,7 +18,7 @@ import threading
 import time
 import tomllib
 from ai_contract import RESELECT, Stopped
-from ai_errors import AIError
+from ai_errors import AIError, blocked, policy_notice
 from app_paths import CONFIG_DIR as HOME
 
 STAMP = HOME / "cli-check.json"
@@ -35,7 +35,11 @@ def _failure(error, fallback, *, sent, resume=None):
     """Use CodexErrorInfo when available. Never forward diagnostic text or details."""
     error = error if isinstance(error, dict) else {}
     data = error.get("data")
-    info = (data if isinstance(data, dict) else error).get("codexErrorInfo")
+    detail = data if isinstance(data, dict) else error
+    info = detail.get("codexErrorInfo", detail.get("codex_error_info"))
+    if (policy_notice(error.get("message")) or policy_notice(detail.get("message"))
+            or info in ("contentPolicyViolation", "content_policy_violation")):
+        return blocked("Codex", explicit=True)
     status = None
     if isinstance(info, dict) and len(info) == 1:
         kind, details = next(iter(info.items()))
@@ -52,6 +56,8 @@ def _failure(error, fallback, *, sent, resume=None):
         return AIError("permission", "Codex の利用権限を確認してください。")
     if info == "contextWindowExceeded" or status == 413:
         return AIError("input_too_long", "Codex の入力上限を超えました。本文・添付を減らすか、新しい議題で続けてください。")
+    if info in ("invalidPrompt", "invalid_prompt"):
+        return AIError("invalid_prompt", "Codex が入力を受け付けませんでした。送信内容を確認してください。")
     if info in ("usageLimitExceeded", "rateLimitExceeded", "sessionBudgetExceeded",
                 "apiKeySpendLimitExceeded", "projectSpendLimitExceeded",
                 "organizationSpendLimitExceeded", "gatewaySpendLimitExceeded") or status == 429:
@@ -323,8 +329,15 @@ class Client:
                 method, p = e.get("method"), e.get("params", {})
                 if p.get("threadId") != sid or p.get("turnId", turn) != turn:
                     continue
-                if method == "error" and p.get("willRetry") is False and p.get("turnId") == turn:
-                    failure = p.get("error")
+                if method == "error" and p.get("turnId") == turn:
+                    reason = _failure(p.get("error"), "", sent=True)
+                    if reason.code == "policy_blocked":
+                        # Don't wait for a generic turn failure or a CLI retry.
+                        if p.get("willRetry") is not False:
+                            self.interrupt(sid, turn)
+                        raise reason
+                    if p.get("willRetry") is False:
+                        failure = p.get("error")
                 if method == "item/agentMessage/delta":
                     key = p["itemId"]
                     parts[key] = parts.get(key, "") + p["delta"]
@@ -354,16 +367,19 @@ class Client:
                                        "回答を完了できません。利用上限・モデル・接続を確認してください。", sent=True)
                     return "\n\n".join(parts.values()), searched
         except Stopped:
-            self.seq += 1
-            try:
-                self.write(dict(id=self.seq, method="turn/interrupt", params=dict(threadId=sid, turnId=turn)))
-            except OSError:
-                pass  # A closed pipe must not turn cancellation into a failed request.
-            try:
-                self.process.wait(.5)
-            except subprocess.TimeoutExpired:
-                pass
+            self.interrupt(sid, turn)
             raise
+
+    def interrupt(self, sid, turn):
+        self.seq += 1
+        try:
+            self.write(dict(id=self.seq, method="turn/interrupt", params=dict(threadId=sid, turnId=turn)))
+        except OSError:
+            pass  # A closed pipe must not mask a cancellation or refusal.
+        try:
+            self.process.wait(.5)
+        except subprocess.TimeoutExpired:
+            pass
 
 
 class Codex:
@@ -444,6 +460,8 @@ class Codex:
                 started = client.call("turn/start", threadId=sid, input=inputs, model=model, effort=effort,
                                       environments=[], approvalPolicy="never", sandboxPolicy=result["sandbox"],
                                       outputSchema=schema, serviceTierForTurn="default")
+                if started["turn"].get("status") == "failed":
+                    raise _failure(started["turn"].get("error"), "Codex が入力を受け付けませんでした。", sent=True)
                 answer, searched = client.stream(sid, started["turn"]["id"], emit)
                 if schema:
                     try:

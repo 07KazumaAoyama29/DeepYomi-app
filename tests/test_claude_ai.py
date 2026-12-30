@@ -177,3 +177,17 @@ class ClaudeTest(unittest.TestCase):
             with self.assertRaises(ValueError) as caught:
                 self.ai.ask("質問")
             self.assertNotIn("private",str(caught.exception))
+
+    def test_refusal_blocks_automatic_and_structured_retries(self):
+        from ai_errors import AIError
+        for result in [message(reason="refusal"), message(reason="refusal", complete=False),
+                       message(dict(type="error", error=dict(type="refusal", message="private")))]:
+            self.conn.getresponse.return_value = result
+            before = self.conn.request.call_count
+            with self.assertRaises(AIError) as caught:
+                self.ai.ask("質問", schema=EXTRACT)
+            self.assertEqual(self.conn.request.call_count, before + 1)
+            self.assertEqual(caught.exception.code, "policy_blocked")
+            self.assertEqual(caught.exception.recovery, "review_input")
+            self.assertIn("拒否", str(caught.exception))
+            self.assertNotIn("private", str(caught.exception))

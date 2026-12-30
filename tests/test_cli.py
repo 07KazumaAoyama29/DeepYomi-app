@@ -176,6 +176,51 @@ class ProtocolTests(unittest.TestCase):
             c.stream("A", "T", lambda *_:None)
         self.assertEqual(caught.exception.code, "input_too_long")
 
+    def test_invalid_prompt_only_names_policy_for_explicit_notice(self):
+        notice = "Invalid prompt: your prompt was flagged as potentially violating our usage policy."
+        for error, policy in [
+            (dict(message=notice + " private", codexErrorInfo="invalidPrompt"), True),
+            (dict(message=notice + " private", codex_error_info="invalid_prompt"), True),
+            (dict(message=notice + " private"), True),
+            (dict(message="private", data=dict(message=notice)), True),
+            (dict(message="private", codexErrorInfo="contentPolicyViolation"), True),
+            (dict(message="private", codexErrorInfo="invalidPrompt"), False),
+            (dict(message="private", data=dict(codexErrorInfo="invalidPrompt")), False),
+        ]:
+            with self.subTest(error=error):
+                c = bridge.Client.__new__(bridge.Client)
+                c.pending = [dict(method="turn/completed", params=dict(threadId="A",
+                             turn=dict(id="T", status="failed", error=error)))]
+                with self.assertRaises(bridge.AIError) as caught:
+                    c.stream("A", "T", lambda *_: None)
+                exc = caught.exception
+                self.assertEqual(exc.code, "policy_blocked" if policy else "invalid_prompt")
+                self.assertEqual(exc.recovery, "review_input" if policy else "check_input")
+                self.assertEqual("利用ポリシー" in str(exc), policy)
+                self.assertNotIn("private", str(exc))
+                self.assertNotIn("利用上限", str(exc))
+
+    def test_explicit_refusal_interrupts_announced_cli_retry_only_for_active_turn(self):
+        notice = "Invalid prompt: your prompt was flagged as potentially violating our usage policy. private"
+        for retry in (True, False):
+            c = bridge.Client.__new__(bridge.Client)
+            c.seq = 0
+            c.process = MagicMock()
+            c.write = MagicMock()
+            c.pending = [dict(method="error", params=dict(threadId=sid, turnId=tid, willRetry=again,
+                              error=dict(message=notice))) for sid, tid, again in [
+                              ("B", "T", True), ("A", "other", True), ("A", "T", retry)]]
+            with self.assertRaises(bridge.AIError) as caught:
+                c.stream("A", "T", lambda *_: None)
+            self.assertEqual(caught.exception.code, "policy_blocked")
+            self.assertNotIn("private", str(caught.exception))
+            self.assertEqual(c.pending, [])
+            if retry:
+                c.write.assert_called_once_with(dict(id=1, method="turn/interrupt",
+                                                      params=dict(threadId="A", turnId="T")))
+            else:
+                c.write.assert_not_called()
+
     def test_cli_pipe_closes_before_or_after_turn(self):
         for method in ("initialize", "turn/start"):
             c = bridge.Client.__new__(bridge.Client)

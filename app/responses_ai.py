@@ -6,9 +6,9 @@ import re
 import threading
 from urllib.parse import urlsplit
 
-from vendor_http import request, events, structured, vendor_error
+from vendor_http import LABELS, request, events, structured, vendor_error
 from ai_contract import RESELECT, Stopped
-from ai_errors import AIError
+from ai_errors import AIError, blocked
 
 
 POLICY = Path(__file__).with_name("AGENTS.md")
@@ -111,10 +111,16 @@ def _stream(response, emit, stop, mode):
             emit("text", draft)
         elif kind == "response.output_text.done" and event.get("text"):
             texts[event.get("output_index",0), event.get("content_index",0)] = event["text"]
-        elif kind == "response.output_item.done" and event.get("item"):
-            items[event.get("output_index",len(items))] = event["item"]
-        elif kind == "response.refusal.done":
-            raise ValueError("この内容には回答できませんでした。")
+        elif kind in ("response.output_item.added", "response.output_item.done") and event.get("item"):
+            item = event["item"]
+            if item["type"] == "message" and any(p["type"] == "refusal" for p in item.get("content", [])):
+                raise blocked(LABELS[mode])
+            if kind == "response.output_item.done":
+                items[event.get("output_index",len(items))] = item
+        elif kind in ("response.refusal.delta", "response.refusal.done") or (
+                kind in ("response.content_part.added", "response.content_part.done")
+                and event.get("part", {}).get("type") == "refusal"):
+            raise blocked(LABELS[mode])
         elif kind == "response.web_search_call.in_progress":
             emit("progress", "Web 検索中")
         elif kind == "response.web_search_call.completed":
@@ -126,7 +132,7 @@ def _stream(response, emit, stop, mode):
         elif kind == "response.completed":
             result = event["response"]
             if result.get("status") != "completed" or result.get("error"):
-                raise vendor_error(mode, detail=result.get("error"))
+                raise vendor_error(mode, detail=result.get("error") or result)
             parts = []
             # ChatGPT plan streams may omit the final output snapshot.
             # Only use earlier events after a successful terminal event.
@@ -137,7 +143,7 @@ def _stream(response, emit, stop, mode):
                 if item["type"] == "message":
                     for part in item.get("content", []):
                         if part["type"] == "refusal":
-                            raise ValueError("この内容には回答できませんでした。")
+                            raise blocked(LABELS[mode])
                         if part["type"] == "output_text":
                             parts.append(_cited_text(part))
             answer = "\n\n".join(parts)

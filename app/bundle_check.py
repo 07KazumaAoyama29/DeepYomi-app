@@ -5,7 +5,24 @@ import sys
 import tempfile
 
 
+def _check_source_process():
+    from url_source import _html
+    text, _ = _html("https://example.org", None, b"<article>test</article><script>hidden</script>")
+    if text != "test":
+        raise RuntimeError("HTML extraction failed")
+
+
 def check():
+    import multiprocessing
+    child = multiprocessing.get_context("spawn").Process(target=_check_source_process)
+    child.start()
+    child.join(20)
+    if child.is_alive():
+        child.kill()
+        child.join()
+    if child.exitcode != 0:
+        raise RuntimeError("Offline URL worker check failed")
+    child.close()
     import jwt
     import keyring
     from cryptography.fernet import Fernet

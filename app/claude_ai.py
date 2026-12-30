@@ -7,7 +7,7 @@ import threading
 from urllib.parse import urlencode, urlsplit
 
 from ai_contract import RESELECT, Stopped
-from ai_errors import AIError
+from ai_errors import AIError, blocked
 from vendor_http import events, request, structured, vendor_error
 
 
@@ -106,11 +106,11 @@ def _stream(response, emit, stop, web):
             sources.clear()
         elif kind == "message_delta":
             reason = event["delta"].get("stop_reason") or reason
+            if reason == "refusal":
+                raise blocked("Claude API")
         elif kind == "error":
             raise vendor_error("claude", detail=event.get("error"))
         elif kind == "message_stop":
-            if reason == "refusal":
-                raise ValueError("Claude はこの内容への回答を拒否しました。")
             if reason == "model_context_window_exceeded":
                 raise vendor_error("claude", 413)
             if reason != "end_turn" or not text.strip():

@@ -353,6 +353,48 @@ class ProviderTest(unittest.TestCase):
         self.assertEqual(len(self.req("book")["topics"][0]["messages"]), 30)
         self.codex.assert_not_called()
 
+    def test_review_selected_snapshot_and_refusal_stop_across_all_connections(self):
+        from test_send_review import SOURCE, URL
+        self.oauth.status.return_value = dict(connected=True, pending=False, profile="mock-profile")
+        cli = Fake()
+        cli.ask = Mock(side_effect=AIError("policy_blocked","模擬拒否"))
+        self.codex.side_effect = None
+        self.codex.return_value = cli
+        self.req("saveBook",memo="雲",urls=URL,urlSources=[SOURCE])
+        for mode in ("chatgpt", "api", "claude", "codex"):
+            with self.subTest(mode=mode):
+                self.change(mode)
+                model = "claude-demo" if mode == "claude" else "gpt-4.1-mini"
+                if mode == "chatgpt":
+                    self.reply(dict(models=[dict(visibility="list", slug=model)]))
+                    self.change(mode, "refresh")
+                elif mode == "codex":
+                    model = Fake.models[0]["id"]
+                else:
+                    self.reply(dict(data=[dict(id=model)]))
+                    self.change(mode, "connect", key="dummy-key")
+                self.req("update", topic=self.tid, model=model, effort="low" if mode=="codex" else "auto")
+                self.conn.request.reset_mock()
+                self.reply(dict(error=dict(code="content_policy_violation")),400)
+                text = "問い-" + mode
+                review = self.req("send", topic=self.tid, revision=self.req("book")["revision"],
+                                  text=text, sourceUrls=[URL])["reviewRequired"]
+                self.conn.request.assert_not_called()
+                cli.ask.assert_not_called()
+                chat = self.send(text, expected="failed",sourceUrls=[URL],reviewToken=review["token"])
+                self.assertEqual(chat["messages"][-1]["failure"]["code"],"policy_blocked")
+                with self.assertRaises(AIError):
+                    self.send("",retry=True)
+                if mode == "codex":
+                    cli.ask.assert_called_once()
+                    body = cli.ask.call_args.args[0]
+                else:
+                    self.conn.request.assert_called_once()
+                    body = self.conn.request.call_args.args[2].decode()
+                self.assertIn("未引用の文", body)
+                self.assertNotIn("private-redirect",body)
+                self.assertEqual(body.count("問い-"),1)
+
     def test_parallel_stream_failure_is_isolated_from_other_answer_and_notes(self):
         self.connect()
         self.req("update", topic=self.tid, model="gpt-4.1-mini", effort="auto")

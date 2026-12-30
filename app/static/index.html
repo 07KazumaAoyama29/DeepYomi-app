@@ -40,6 +40,8 @@
     <p>関連議題の判定では、完了した議題のタイトルと会話テキスト、非表示を除く未着手の議題名を送ります。</p>
     <p>「保存してAIと振り返る」では評価・感想、作品名、登録した本文、読書メモ、考察、非表示を含む全議題の対話ログ、資料や対話の添付から抽出したテキストを送ります。長文は抜粋します。原論文のWeb確認を選んだ場合は、公開情報を探す検索語も外部に送られます。</p>
     <p>通常は本文や資料の添付、この議題の過去の添付も送ります。今回だけ除外するには歯車から「本文・添付を参照」をオフにします。今回の発言に添付したファイルはそのまま送ります。ライブラリの表紙は送りません。</p>
+    <p>登録URLは対話に含まれます。「本文を取得」はサイトと転送先へ直接アクセスし、抽出文を端末に保存できます。URL本文は歯車で選んだ対話だけに追加します。過去の回答やメモに含まれる引用は残ります。</p>
+    <p>「送信内容」で送信文を確認できます。AIから明示的な拒否を受けた資料では同じ入力の再送と自動採点・関連議題の判定を停止し、新しい対話でも送信前に確認します。送信の可否やアカウントの安全を保証する機能ではありません。</p>
     <p>Web検索を使うと検索語も外部に送られます。Codex側に対話の履歴が残る場合があります。ChatGPTの直接接続と各社のAPIは毎回この議題の確定済み履歴を送ります。送信上限に達すると古い発言を省略し、回答末尾に参照件数を表示します。</p>
     <h2>端末での保存</h2>
     <p>読書データとカスタム指示は端末上で暗号化していません。APIキーはサーバー終了または解除までメモリに残ります。共有端末での利用は避け、終了時はタブを閉じて、MacアプリではDeepYomiを選んで ⌘Q、端末から起動した場合は端末で Ctrl+C を押してください。</p>
@@ -233,7 +235,11 @@
         <div id="oldFiles"></div>
         <label>PDF・参考画像を追加（複数可）<input id="files" type="file" multiple accept=".pdf,image/png,image/jpeg,image/webp"></label>
         <p>PDFはテキストを抽出できるものだけを参照します。画像PDFの文字認識は行いません。</p>
-        <label>URL（1行に1件、本文の自動取得なし）<textarea id="urls" rows="3"></textarea></label>
+        <label>URL（1行に1件、本文の自動取得なし）<textarea id="urls" rows="3" aria-describedby="urlHelp"></textarea></label>
+        <small id="urlHelp">URL自体は対話時にAIへ送ります。非公開リンクや認証情報は入力しないでください。<br>
+          公開HTTPSページ・PDFの本文を取得できます（最大10件、合計100万字）。取得した本文は資料の保存時に端末に保存し、対話で選んだ場合にAIへ送ります。</small>
+        <div id="sourceList"></div>
+        <small id="sourceStatus" role="status"></small>
         <label>補足<textarea id="extra" rows="3"></textarea></label>
       </details>
       <p id="registerHelp"></p>
@@ -308,7 +314,8 @@
         <div class="row controls">
           <label>モデル <select id="model"></select></label><label>Thinking <select id="effort"></select></label>
           <select id="skill" aria-label="今回のSkill" title="選んだSKILL.md全文を今回の発言と一緒にAIへ送ります。外部操作は行いません。"></select>
-          <button id="optionsButton" class="end" title="対話オプション" aria-label="対話オプション" aria-haspopup="dialog">⚙</button>
+          <button id="previewSend" class="compact end" aria-haspopup="dialog">送信内容</button>
+          <button id="optionsButton" title="対話オプション" aria-label="対話オプション" aria-haspopup="dialog">⚙</button>
           <dialog id="chatOptions" aria-labelledby="optionsTitle">
             <h2 id="optionsTitle">対話オプション</h2>
             <label>対話スタイル<select id="chatStyle"></select></label>
@@ -324,6 +331,11 @@
             <div id="materialLabel">
               <label><input id="material" type="checkbox" checked> 本文・添付を参照</label>
               <p>登録した本文・資料の添付と、この議題の過去の添付をAIに送ります。オフにしても今回追加したファイルは送ります。次の送信後にオンに戻ります。</p>
+            </div>
+            <div id="urlChoice" hidden>
+              <strong>取得したURL本文</strong>
+              <p>今回の対話に送る本文を選択します。登録URLの文字列と過去の回答に含まれる引用は、選択しなくても送信対象です。</p>
+              <div id="urlChoices"></div>
             </div>
             <div id="codexSession">
               <label><input id="fresh" type="checkbox"> 新規セッションで続ける</label>
@@ -406,6 +418,16 @@
     <p id="reflectionStatus" role="status"></p>
   </form>
   <div id="analysisBox" hidden><h3 id="analysisHeading"></h3><div id="analysisBody"></div></div>
+</dialog>
+<dialog id="sendReview" aria-labelledby="reviewHeading">
+  <h2 id="reviewHeading">送信内容を確認</h2>
+  <div id="reviewSummary"></div>
+  <details id="reviewRaw">
+    <summary>DeepYomiが組み立てた送信文を読む</summary>
+    <textarea id="reviewPrompt" rows="10" readonly aria-label="送信文"></textarea>
+  </details>
+  <p><small>文字数は画像・サービス側の指示や履歴を除きます。Web検索を使うと検索語も外部に送られます。内容を送信してよいか確認してください。</small></p>
+  <div class="row"><button id="cancelReview">戻る</button><button id="confirmReview" class="primary end">この内容で送信</button></div>
 </dialog>
 <dialog id="modal"><div id="modalBody"></div><div id="modalError" role="alert" class="error"></div><div id="actions" class="row"></div></dialog>
 <div id="toast" role="alert" popover="manual" hidden></div>

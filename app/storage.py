@@ -22,6 +22,22 @@ from PIL import Image
 from pypdf import PdfReader
 
 
+def _sources(items, urls):
+    if not isinstance(items, list) or len(items) > 10:
+        raise ValueError("URL本文は10件まで保存できます。")
+    if not items:
+        return []
+    from url_source import validate_source
+    sources = [validate_source(item) for item in items]
+    registered = {s.strip() for s in urls.splitlines()}
+    keys = {s["url"] for s in sources}
+    if len(keys) != len(items) or not keys <= registered:
+        raise ValueError("取得した本文と登録URLの対応を確認してください。")
+    if sum(len(s["text"]) for s in sources) > 1_000_000:
+        raise ValueError("URL本文は合計100万文字以内にしてください。")
+    return sources
+
+
 _APP = (Path(sys.executable).resolve().parent if getattr(sys, "frozen", False)
         else Path(__file__).resolve().parents[1])
 _SCHEMA = "ReadingLab/1"
@@ -408,6 +424,10 @@ class Store:
             _checked(meta["cover"], _ID + _IMAGE)
         _checked(meta.get("memoVersion"))
         _check_files(meta.get("attachments"))
+        _sources(meta.get("urlSources", []), meta["urls"])
+        blocked = meta.get("blockedInputs", [])
+        if not isinstance(blocked, list) or not all(isinstance(x, str) and re.fullmatch("[a-f0-9]{64}", x) for x in blocked):
+            raise ValueError("送信停止の記録を確認してください。")
         json.dumps(meta, ensure_ascii=False, allow_nan=False).encode("utf-8")
         book_id = _checked(meta.get("id"))
         if re.fullmatch(_ID, folder.name) and book_id != folder.name:
@@ -603,6 +623,10 @@ class Store:
         if not all(isinstance(v, str) for v in (*meta.values(), memo)):
             raise ValueError("読書メモと各項目はテキストで指定してください。")
         meta["title"] = meta["title"].strip()
+        if "urlSources" in payload or "urlSources" in old:
+            meta["urlSources"] = _sources(payload.get("urlSources", old.get("urlSources")), meta["urls"])
+        if "blockedInputs" in old:
+            meta["blockedInputs"] = old["blockedInputs"]
         if not meta["title"] or not memo.strip():
             raise ValueError("タイトルと読書メモを入力してください。")
         meta["id"] = book_id
@@ -666,8 +690,12 @@ class Store:
         return _upload_many(self._folder(book_id), files)
 
     def read_file(self, book_id, attachment):
-        file_id = _checked(attachment["id"], _ATTACHMENT)
         folder = _child(self._folder(book_id), "attachments")
+        return self.read_attachment(folder, attachment)
+
+    @staticmethod
+    def read_attachment(folder, attachment):
+        file_id = _checked(attachment["id"], _ATTACHMENT)
         path = _child(folder, file_id)
         if path.suffix == ".pdf":
             path = _child(folder, file_id + ".txt")
@@ -682,6 +710,13 @@ class Store:
 
     def save_topics(self, book_id, topics):
         _write_json(_child(self._folder(book_id), "topics.json"), topics)
+
+    def block_input(self, book_id, fingerprint):
+        folder, meta = self._record(book_id)
+        entries = meta.setdefault("blockedInputs", [])
+        if fingerprint not in entries:
+            entries.append(fingerprint)
+            _write_json(_child(folder, "metadata.json"), meta)
 
     def save_partial(self, book_id, topic_id, answer_id, text):
         # The caller holds the library lock. Merge into the latest topics so

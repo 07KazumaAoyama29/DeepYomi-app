@@ -2,7 +2,7 @@ name: Verify macOS and Linux bundles
 
 on:
   push:
-    branches: [ci/phase13-macos-linux, ci/phase17-layout, ci/phase18-upgrade, ci/phase19-ai]
+    branches: [ci/phase13-macos-linux, ci/phase17-layout, ci/phase18-upgrade, ci/phase19-ai, ci/phase20-sources]
 
 permissions:
   contents: read
@@ -46,7 +46,8 @@ jobs:
           PYTHONPATH: app:scripts:tests
         run: |
           .venv/bin/python -m unittest test_platform test_preview_upgrade test_library_check \
-            test_backup_archive test_backup_interrupt test_backup_jobs test_restore_archive test_path_picker
+            test_backup_archive test_backup_interrupt test_backup_jobs test_restore_archive test_path_picker \
+            test_url_source test_send_review
       - name: Prepare browser test outside the build environment
         run: |
           npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
@@ -88,7 +89,7 @@ jobs:
         if: >-
           success() && runner.os == 'Linux' &&
           (github.ref == 'refs/heads/ci/phase13-macos-linux' || github.ref == 'refs/heads/ci/phase18-upgrade' ||
-           github.ref == 'refs/heads/ci/phase19-ai') &&
+           github.ref == 'refs/heads/ci/phase19-ai' || github.ref == 'refs/heads/ci/phase20-sources') &&
           startsWith(github.event.head_commit.message, 'Stage Linux preview ')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -1,4 +1,4 @@
-r"""Run on Windows with two trusted ZIPs, preview.2 or preview.4 first, then the local candidate.
+r"""Run on Windows with two trusted ZIPs, preview.2, .4 or .5 first, then the local candidate.
 
     .venv\Scripts\python.exe -B -X utf8 tests/check_windows_upgrade.py OLD.zip NEW.zip
 
@@ -29,6 +29,7 @@ import windows_terms
 
 PREVIEW_2 = "cbc8a2a5409edf6094377e77e1ec0bade49cc1e2157cb103db63d15270a68e5d"
 PREVIEW_4 = "5a2e94f92bf84f3cc23f93c2d8ff92881d95a13c22e86739fe6a0962d6901845"
+PREVIEW_5 = "39548a98347346a7182c696d8b46916ada8436a86d5eae44d55073d1bdcad81d"
 
 
 def extract(path, folder, *expected):
@@ -170,9 +171,9 @@ def check(home, old, new):
 
 if __name__ == "__main__":
     if os.name != "nt" or len(sys.argv) != 3 or not __debug__:
-        sys.exit("Use Windows without -O, passing preview.2 or preview.4 and candidate ZIP paths")
+        sys.exit("Use Windows without -O, passing preview.2, .4 or .5 and candidate ZIP paths")
     old, candidate = map(Path, sys.argv[1:])
     digest = Path(str(candidate) + ".sha256").read_text("ascii").split()[0]
     with tempfile.TemporaryDirectory(prefix="DY-") as tmp:
         base = Path(tmp).resolve()
-        check(base, extract(old, base / "old", PREVIEW_2, PREVIEW_4), extract(candidate, base / "new", digest))
+        check(base, extract(old, base / "old", PREVIEW_2, PREVIEW_4, PREVIEW_5), extract(candidate, base / "new", digest))

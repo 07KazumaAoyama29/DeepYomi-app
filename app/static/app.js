@@ -97,6 +97,12 @@ async function api(action, data = {}) {
     throw Error('アプリと通信できません。起動状態を確認して再試行してください。')
   }
   if (response.ok && !result.error) {
+    if (result.reviewRequired) {
+      const review = result.reviewRequired
+      if (data.reviewToken || review.provider !== config.provider) throw Error('接続先と送信内容を再確認してください。')
+      if (!await showReview(review,true)) throw Error('送信を取りやめました。AIには送っていません。')
+      return api(action,{...data,reviewToken:review.token})
+    }
     if (action === 'analyzeReflection' && result.reflection?.limited) {
       alertUser('100万文字を超えたため、長い箇所の冒頭と末尾を抜粋して振り返りました。元の記録はそのままです。')
     }
@@ -105,6 +111,10 @@ async function api(action, data = {}) {
   if (action !== 'status' && needsAuthCheck(result.failure)) await checkConnection()
   const error = Error(result.error || '処理できませんでした。')
   error.code = result.failure?.code
+  if (error.code === 'policy_blocked') {
+    if (book?.id === data.id) book.policyProtected = true
+    error.message += ' 再送を停止しました。この拒否だけではアカウント制限の有無は分かりません。'
+  }
   // Only a local character limit is labelled as such. Models and images have separate limits.
   if (result.failure?.limit === 1_000_000) {
     const detail = {
@@ -547,6 +557,81 @@ function library() {
 }
 
 let coverFile, keep, objectURL, savingBook = false
+// Keep snapshots keyed by the exact line, even during partial edits. A changed
+// URL must never inherit another page's text or trigger a request on its own.
+let sourceDrafts = new Map()
+const sourceUrls = () => [...new Set($('urls').value.split('\n').map(url => url.trim()).filter(Boolean))]
+const selectedSources = () => sourceUrls().map(url => sourceDrafts.get(url)).filter(Boolean)
+const sourceSizes = new WeakMap()
+function sourceSize(item) {
+  if (!sourceSizes.has(item)) sourceSizes.set(item,[...item.text].length)
+  return sourceSizes.get(item)
+}
+const sourceLength = items => items.reduce((n,item) => n + sourceSize(item), 0)
+
+function confirmSource(url) {
+  const status = el('p','Cookieやログイン情報を使わず、転送先を含むサイトにアクセスします。閲覧・保存してよい公開資料か確認してください。')
+  status.setAttribute('role','status')
+  const action = sourceDrafts.has(url) ? '再取得' : '本文を取得'
+  modal('公開ページの本文を取得', [el('pre',url,'sourceAddress'),status,
+    el('small','取得した本文はここではAIへ送りません。抄録や本文の一部だけが取得される場合があります。')],
+  action, async () => {
+    const others = selectedSources().filter(item => item.url !== url)
+    if (others.length >= 10) throw Error('保存できる本文は10件までです。不要な本文を外してください。')
+    status.textContent = '取得中…'
+    const item = await api('fetchSource',{url}).finally(() => {
+      status.textContent = '再度操作すると、転送先を含むサイトにもう一度アクセスします。'
+    })
+    if (item.url !== url || !item.text) throw Error('取得結果を確認できませんでした。')
+    if (sourceLength([...others,item]) > 1_000_000) throw Error('取得した本文が合計100万字を超えるため、追加できません。')
+    sourceDrafts.set(url,item)
+    formDirty = true
+    drawSources(url)
+  })
+}
+
+function drawSources(openUrl) {
+  const list = $('sourceList')
+  list.replaceChildren()
+  for (const url of sourceUrls()) {
+    const item = sourceDrafts.get(url)
+    const row = box('row',el('small',url,'sourceAddress'))
+    if (/^https:\/\//i.test(url)) {
+      row.append(btn(item ? '再取得' : '本文を取得',() => confirmSource(url),'compact'))
+    } else {
+      row.append(el('small','本文の取得にはHTTPSが必要です。'))
+    }
+    const card = box('sourceEntry',row)
+    if (item) {
+      row.append(btn('本文を外す',() => {
+        sourceDrafts.delete(url)
+        formDirty = true
+        drawSources()
+      },'compact'))
+      const preview = el('details')
+      const size = sourceSize(item).toLocaleString('ja-JP')
+      preview.append(el('summary',`本文を確認　${item.kind.toUpperCase()} · ${size}字 · ${date(item.fetchedAt)} 取得`))
+      if (item.finalUrl !== url) preview.append(el('small','取得先　'+item.finalUrl,'sourceAddress'))
+      const text = el('textarea')
+      text.readOnly = true
+      text.rows = 8
+      text.setAttribute('aria-label','取得した本文')
+      preview.append(text)
+      preview.open = url === openUrl
+      if (preview.open) text.value = item.text
+      else preview.ontoggle = () => { if (preview.open && !text.value) text.value = item.text }
+      if (item.notice) card.append(el('small',item.notice))
+      card.append(preview)
+    }
+    list.append(card)
+  }
+  const selected = selectedSources()
+  const removed = sourceDrafts.size - selected.length
+  asText('sourceStatus', (selected.length ? `本文 ${selected.length}件 · 合計${sourceLength(selected).toLocaleString('ja-JP')}字` : '') +
+    (removed ? `　URLを変更・削除した${removed}件の本文は保存時に外れます。` : ''))
+}
+$('urls').oninput = () => drawSources()
+
 function previewCover() {
   if (objectURL) URL.revokeObjectURL(objectURL)
   const image = el('img')
@@ -565,6 +650,8 @@ function register(existing = null) {
   asText('registerTitle',editing ? '資料を編集' : '資料を登録')
   asText('registerHelp',editing ? 'メモの旧版と既存の議題は残ります。追加生成は保存後に行えます。' : '保存後に議題を生成するか、手動で追加できます。')
   for (const id of ['title','author','source','urls','extra']) $(id).value = existing?.[id] || ''
+  sourceDrafts = new Map((existing?.urlSources || []).map(item => [item.url,item]))
+  drawSources()
   $('notes').value = existing?.memo || ''
   $('oldFiles').replaceChildren()
   keep = new Set()
@@ -610,6 +697,8 @@ $('bookForm').onsubmit = async e => {
   const data = {title:$('title').value.trim(),author:$('author').value,memo:$('notes').value,
     source:$('source').value,urls:$('urls').value,extra:$('extra').value,keep:[...keep]}
   if (!data.title || !data.memo.trim()) throw Error('タイトルと読書メモは必須です。')
+  data.urlSources = selectedSources()
+  if (sourceDrafts.size > data.urlSources.length && !confirm('URLを変更・削除した資料の取得本文を外して保存しますか？')) return
   if (editing) data.id = book.id
   const controls = [...$('bookForm').elements].filter(n => !n.disabled)
   savingBook = true
@@ -786,7 +875,7 @@ function titleDialog(rename = null, message = null) {
   const fields = [preview,info,title]
   const scoring = el('input')
   scoring.type = 'checkbox'
-  if (!rename && config.ai && config.provider === 'chatgpt') {
+  if (!rename && config.ai && config.provider === 'chatgpt' && !book.policyProtected) {
     const label = el('label')
     label.append(scoring,' 読書メモと問いをChatGPTに送り、利用枠を使って採点する')
     fields.push(label)
@@ -808,7 +897,7 @@ function titleDialog(rename = null, message = null) {
     } finally { apply.textContent = '追加' }
   })
   title.focus()
-  if (message && config.ai) {
+  if (message && config.ai && !book.policyProtected) {
     info.textContent = '問いを提案中…　自分で入力することもできます。'
     api('suggest',{id:book.id,topic:source,mid:message.id}).then(result => {
       if (!title.value) title.value = result.title
@@ -1113,6 +1202,7 @@ function sync(data, polling = false) {
   })
   const redraw = page === 'topics' && (!polling || cardState(book.topics) !== cardState(data.topics))
   book.topics = data.topics
+  book.policyProtected = data.policyProtected
   if (authFailed) recheckAuth()
   if (data.warning) alertUser(data.warning)
   if (redraw) drawCards()
@@ -1195,7 +1285,9 @@ async function reviewRelated(target,t) {
   reviews.set(t.id,job)
   drawRelated()
   try {
-    job.matches = (await api('reviewRelated',{id:target.id,topic:t.id})).matches
+    const result = await api('reviewRelated',{id:target.id,topic:t.id})
+    job.matches = result.matches
+    if (result.warning && target === book) alertUser(result.warning)
   } catch(e) {
     if (reviews.get(t.id) === job) reviews.delete(t.id)
     if (target === book && !e.notified) alertUser('会話は完了しました。関連議題の判定に失敗しました。'+e.message)
@@ -1264,7 +1356,26 @@ $('undoInstructions').onclick = () => {
   instructionState()
 }
 $('optionsButton').onclick = async () => {
-  $('compactOptions').hidden = !canCompact()
+  const current = draft()
+  $('urlChoice').hidden = !book.urlSources?.length
+  $('urlChoices').replaceChildren()
+  for (const item of book.urlSources || []) {
+    const input = el('input')
+    input.type = 'checkbox'
+    input.checked = !!current.sourceUrls?.includes(item.url)
+    input.disabled = sending.has(selected) || active().busy
+    input.onchange = () => {
+      const chosen = new Set(current.sourceUrls)
+      if (input.checked) chosen.add(item.url)
+      else chosen.delete(item.url)
+      current.sourceUrls = [...chosen]
+      activity()
+    }
+    const label = el('label')
+    label.append(input,' ' + item.url)
+    $('urlChoices').append(label,el('small',sourceSize(item).toLocaleString('ja-JP')+'字 · '+date(item.fetchedAt)+' 取得　'+item.notice))
+  }
+  $('compactOptions').hidden = !canCompact() || book.policyProtected
   $('compactHistory').checked = canCompact() && draft().compactView === config.compactionView
   choices($('chatStyle'),Object.entries(styles).map(([id,[label]])=>[id,label]),chatStyle())
   styleHint()
@@ -1404,6 +1515,43 @@ async function changeModel() {
     if (page === 'talk') activity()
   }
 }
+function reviewLines(scope) {
+  const lines = [el('strong',providerName(scope.provider)+' へ '+scope.total.toLocaleString('ja-JP')+'字')]
+  const parts = Object.entries(scope.counts).filter(([,n]) => n).map(([k,n])=> k+' '+n.toLocaleString('ja-JP')+'字')
+  if (parts.length) lines.push(el('small',parts.join('　')))
+  scope.documents.forEach(({name,size},i) => lines.push(el('small','資料'+(i+1)+'　'+name+' · '+size.toLocaleString('ja-JP')+'字')))
+  for (const name of scope.images) lines.push(el('small','画像　'+name))
+  if (scope.resumed) lines.push(el('small','Codexの既存セッションを再開します。以前の送信内容も参照される場合があります。'))
+  if (scope.compressed) lines.push(el('small','送信文に加え、AIが圧縮した履歴も引き継ぎます。'))
+  for (const note of [...(scope.notices || []),scope.warning]) if (note) lines.push(el('small',note))
+  return lines
+}
+function showReview(review, allow) {
+  const dialog = $('sendReview')
+  if (dialog.open) throw Error('先に開いている送信内容を確認してください。')
+  const summary = $('reviewSummary')
+  summary.replaceChildren(...reviewLines(review))
+  if (review.guarded) summary.append(el('p',review.repeated ? '以前に拒否された入力のため再送できません。' :
+    '入力拒否の履歴があります。拒否された発言とその添付は履歴から外しています。資料やメモも確認してください。','error'))
+  $('reviewRaw').open = false
+  $('reviewPrompt').value = review.prompt
+  $('confirmReview').hidden = !allow || review.repeated
+  return new Promise(resolve => {
+    function finish(approved) {
+      $('reviewPrompt').value = ''
+      summary.replaceChildren()
+      dialog.close()
+      resolve(approved)
+    }
+    dialog.oncancel = e => { e.preventDefault(); finish(false) }
+    $('cancelReview').onclick = () => finish(false)
+    $('confirmReview').onclick = () => finish(true)
+    dialog.showModal()
+    $('cancelReview').focus()
+  })
+}
+const isRejected = m => m?.failure?.code === 'policy_blocked' ||
+  (m?.failure?.code === 'invalid_prompt' && m.error?.includes('利用ポリシー'))
 function historyView(force = false) {
   const history = $('history')
   const follow = force || history.scrollHeight - history.scrollTop - history.clientHeight < 48
@@ -1411,7 +1559,7 @@ function historyView(force = false) {
   // Streaming updates rebuild the history. Keep a partial answer open while it is being read.
   const opened = new Set([...history.querySelectorAll('details[data-attempt][open]')].map(node => node.dataset.attempt))
   history.replaceChildren()
-  for (const m of active().messages) {
+  for (const [index,m] of active().messages.entries()) {
     const me = m.role === 'user'
     const header = box('row',el('small',who(m.role) + '　' + date(m.time)))
     if (m.skill) header.append(el('small','Skill · '+m.skill))
@@ -1423,6 +1571,21 @@ function historyView(force = false) {
     block.id = 'message-' + m.id
     const body = me ? el('div',m.text,'preserve') : renderAnswer(m.text || '')
     block.append(body)
+    if (me && m.sentScope) {
+      const scope = el('details',null,'sentScope')
+      scope.append(el('summary','送信対象 · '+m.sentScope.total.toLocaleString('ja-JP')+'字'),...reviewLines(m.sentScope))
+      block.append(scope)
+    }
+    if (!me && m.evidenceMatches) {
+      const matches = el('details',null,'sentScope')
+      matches.append(el('summary',m.evidenceMatches.length ? '本文と一致した引用 '+m.evidenceMatches.length+'件' : '本文と照合できた引用なし'),
+        el('small','送信時の本文と引用の文字列を照合しました。解釈や主張の正しさは原文で確認してください。'))
+      for (const hit of m.evidenceMatches) {
+        matches.append(el('strong','資料'+hit.number+'　'+hit.name+' · '+hit.offset+'文字目'),
+          el('blockquote',hit.excerpt,'preserve'))
+      }
+      block.append(matches)
+    }
     for (const f of m.files || []) block.append(el('small','📎 ' + f.name + '　' + (f.warning || '')))
     if (me && Array.isArray(m.failedAttempts)) {
       for (const attempt of m.failedAttempts) {
@@ -1443,7 +1606,7 @@ function historyView(force = false) {
         await navigator.clipboard.writeText(m.text)
         alertUser('コピーしました。')
       },'compact end'))
-      if (m.status === 'done') {
+      if (m.status === 'done' && !isRejected(active().messages[index+1])) {
         actions.append(btn('議題を作成',() => titleDialog(null,m),'compact'))
       }
       block.append(actions)
@@ -1473,6 +1636,16 @@ function reconnect(area, last) {
 function retryOptions(area, last, disabled) {
   const code = last.failure?.code
   const mode = config.provider
+  if (isRejected(last)) {
+    const actions = box('row recovery',el('small','再送を停止しました。この拒否だけではアカウント制限の有無は分かりません。'))
+    const policy = el('a','利用ポリシー')
+    policy.href = last.provider === 'claude' ? 'https://www.anthropic.com/legal/aup' : 'https://openai.com/policies/usage-policies/'
+    policy.target = '_blank'
+    policy.rel = 'noreferrer'
+    actions.append(policy)
+    area.append(actions)
+    return
+  }
   if (last.provider && last.provider !== mode) {
     area.append(box('row recovery',btn('保存先・AI設定',() => $('settings').onclick(),'compact'),
       el('small','前回と接続先が異なります。再試行するには元の接続先に戻してください。')))
@@ -1501,6 +1674,7 @@ function retryOptions(area, last, disabled) {
       actions.append(usage)
     }
   } else if (code === 'service') text = 'AIの応答を完了できませんでした。時間を置いて再試行してください。'
+  else if (code === 'invalid_prompt') text = '発言のほかに、読書メモや対話履歴、参照資料も送信対象です。再試行では元の添付と参照設定を使います。'
   else if (code === 'input_too_long') text = '入力が長すぎます。必要な箇所を抜粋して別の議題で続けられます。'
   else if (code === 'model_unavailable' && mode !== 'codex') {
     actions.append(btn('モデルを更新',() => providers.run('refresh'),'compact'))
@@ -1519,6 +1693,9 @@ function activity() {
   $('status').disabled = pending
   const disabled = !config.ai || t.busy || pending || changing.has(selected) || !!providerAction || checkingAuth || checkFailed
   $('send').disabled = disabled || invalid
+  $('previewSend').disabled = disabled || invalid
+  const chosen = draft().sourceUrls?.length || 0
+  asText('previewSend',chosen ? '送信内容 · URL本文 '+chosen+'件' : '送信内容')
   $('send').hidden = !!t.busy
   $('stop').hidden = !t.busy
   $('stop').disabled = pending
@@ -1535,10 +1712,12 @@ function activity() {
   else if (checkFailed) area.append(box('row recovery',btn('接続を再確認',recheckAuth,'compact'),
     el('small','接続状態を確認できませんでした。発言は再送されません。')))
   else if (!config.ai) reconnect(area,last)
-  else if (pending) area.append('送信中…')
+  else if (pending) area.append('処理中…')
   else if (invalid) area.append('利用できるモデルと Thinking を再選択してください。')
   else if (last?.status === 'failed') retryOptions(area,last,disabled)
+  else if (book.urlSources?.length) area.append(el('small',chosen ? '選んだURL本文を今回だけ送ります。' : 'URL本文は未選択です。歯車から今回使う本文を選べます。'))
 }
+$('previewSend').onclick = () => send(false,false,true)
 $('send').onclick = () => send(false)
 $('stop').onclick = async () => {
   const target = book
@@ -1554,13 +1733,13 @@ $('stop').onclick = async () => {
     if (page === 'talk') activity()
   }
 }
-async function send(retry, newSession = false) {
+async function send(retry, newSession = false, preview = false) {
   const target = book, id = selected, current = draft()
   const style = chatStyle()
   const firstSend = !retry && !active().messages.length
   const retryMessage = retry ? active().messages.at(-1)?.id : undefined
   if (active().busy || sending.has(id)) return
-  if (!retry && !current.text.trim()) throw Error('発言を入力してください。')
+  if (!preview && !retry && !current.text.trim()) throw Error('発言を入力してください。')
   sending.add(id)
   activity()
   try {
@@ -1576,6 +1755,12 @@ async function send(retry, newSession = false) {
         ? {compact:true,compactionView:current.compactView} : {}),
       text:retry ? '' : current.text,files,fresh:!$('codexSession').hidden && (newSession || current.fresh)}
     let response
+    if (!retry && current.sourceUrls?.length) request.sourceUrls = current.sourceUrls
+    if (preview) {
+      const review = await api('previewSend',request)
+      if (target === book && id === selected) await showReview(review,false)
+      return
+    }
     try {
       response = await api('send',request)
     } catch (error) {
@@ -1585,7 +1770,7 @@ async function send(retry, newSession = false) {
       if (target !== book || id !== selected || !confirm(error.message)) return
       response = await api('send',{...request,confirmRetry:true})
     }
-    if (!retry) Object.assign(current,{text:'',files:[],skill:'',fresh:false,material:true,ref:''})
+    if (!retry) Object.assign(current,{text:'',files:[],skill:'',fresh:false,material:true,ref:'',sourceUrls:[]})
     if (target !== book) return
     sync(response)
     if (selected === id && page === 'talk') {

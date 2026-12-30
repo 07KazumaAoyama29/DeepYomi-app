@@ -85,6 +85,8 @@ class Handler(BaseHTTPRequestHandler):
             # A preview.2/.3 tab left open across a restart can address the same
             # book IDs in a restored copy. Only status may bootstrap a browser.
             browser = "Origin" in self.headers or "Sec-Fetch-Site" in self.headers
+            if browser and action in ("send", "generate", "suggest", "analyzeReflection"):
+                payload["reviewBeforeSend"] = True
             if browser and action != "status" and "expectedLibrary" not in payload:
                 raise ValueError("旧版の画面です。編集中の文章を退避し、画面を再読み込みしてください。")
             result = self.server.lab.dispatch(action, payload)
@@ -211,4 +213,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import multiprocessing
+    multiprocessing.freeze_support()
     main()

@@ -254,6 +254,54 @@ class ResponsesTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, code)
             self.assertNotIn("private-detail", str(caught.exception))
 
+    def test_plan_and_api_refusals_stop_without_retry_or_disclosing_details(self):
+        part = dict(type="refusal", refusal="private")
+        item = dict(type="message", content=[part])
+        flag = dict(code="invalid_prompt", message="Your prompt was flagged as potentially violating our usage policy. private")
+        for mode in ("chatgpt", "api"):
+            ai = ResponsesAI(mode, lambda: "mock-token")
+            ai.models = self.ai.models
+            for status, body in [
+                (400, json.dumps(dict(error=flag)).encode()),
+                (403, json.dumps(dict(error=dict(code="content_policy_violation", message="private"))).encode()),
+                (200, events(dict(type="response.failed", response=dict(error=flag)))),
+                (200, events(dict(type="response.incomplete", response=dict(incomplete_details=dict(reason="content_filter"))))),
+                (200, events(dict(type="response.refusal.delta", delta="private"))),
+                (200, events(dict(type="response.refusal.done", refusal="private"))),
+                (200, events(dict(type="response.content_part.added", part=part))),
+                (200, events(dict(type="response.output_item.done", item=item))),
+                (200, events(dict(type="response.completed", response=dict(status="completed", output=[item])))),
+            ]:
+                with self.subTest(mode=mode, status=status, body=body):
+                    before = self.conn.request.call_count
+                    seen = {}
+                    self.reply(body, status)
+                    with self.assertRaises(AIError) as caught:
+                        ai.ask("入力", compact_input=[], emit=seen.__setitem__)
+                    self.assertEqual(self.conn.request.call_count, before + 1)
+                    self.assertEqual(caught.exception.code, "policy_blocked")
+                    self.assertEqual(caught.exception.recovery, "review_input")
+                    self.assertFalse(caught.exception.uncertain)
+                    self.assertNotIn("private", str(caught.exception))
+                    self.assertEqual(seen, {})
+            self.reply(events(dict(type="error", code="invalid_prompt", message="private")))
+            with self.assertRaises(AIError) as caught:
+                ai.ask("入力")
+            self.assertEqual(caught.exception.code, "invalid_prompt")
+            self.assertNotIn("利用ポリシー", str(caught.exception))
+
+    def test_stop_after_observed_policy_error_does_not_hide_the_refusal(self):
+        stop = threading.Event()
+        def failed():
+            stop.set()
+            res = BytesIO(b'{"error":{"code":"content_policy_violation"}}')
+            res.status = 400
+            return res
+        self.conn.getresponse.side_effect = failed
+        with self.assertRaises(AIError) as caught:
+            self.ai.ask("入力", stop=stop)
+        self.assertEqual(caught.exception.code, "policy_blocked")
+
     def test_plan_errors_point_to_the_correct_setting(self):
         for status, message in [(403, "権限"), (429, "利用状況を管理")]:
             self.reply(b"mock-token", status)
